@@ -15,10 +15,8 @@ import {
 
 const STEPS = [
   "수업 관리에서 수업을 만들고 학생에게 참여 코드를 전달해요.",
-  "문제 관리에서 문제·테스트케이스·검사 정책을 설정하고 공개해요.",
-  "학생이 제출하면 자동으로 채점되고 FLAG는 검토 대기로 모여요.",
-  "채점 검토에서 필요한 제출만 확인하고 점수를 조정·확정해요.",
-  "점수 공개에서 공개 방식과 시점을 정해 학생에게 점수를 공개해요.",
+  "과제에 문제와 테스트케이스를 등록해요.",
+  "학생이 코드를 제출하면 자동으로 채점되고 결과가 표시돼요.",
 ];
 
 const VERDICTS: { verdict: Verdict; name: string; desc: string }[] = [
@@ -27,7 +25,6 @@ const VERDICTS: { verdict: Verdict; name: string; desc: string }[] = [
   { verdict: "TLE", name: "시간 초과", desc: "제한 시간 안에 실행되지 않음" },
   { verdict: "MLE", name: "메모리 초과", desc: "허용 메모리를 초과함" },
   { verdict: "RE", name: "런타임 에러", desc: "실행 중 오류가 발생함" },
-  { verdict: "FLAG", name: "검토 필요", desc: "허용 범위를 벗어난 요소 사용" },
 ];
 
 export function ProfessorGuide() {
@@ -39,7 +36,7 @@ export function ProfessorGuide() {
         responsive
         eyebrow="AUTOTA · HELP CENTER"
         title="교수 이용 가이드"
-        description="수업 개설부터 점수 공개까지 AutoTA 사용 방법을 확인하세요."
+        description="수업 개설부터 문제 등록까지 AutoTA 사용 방법을 확인하세요."
         actions={
           <Button variant="secondary" onClick={() => navigate(ROUTES.professor)}>
             내 화면으로 돌아가기
@@ -56,7 +53,7 @@ export function ProfessorGuide() {
               AutoTA를 처음 사용하시나요?
             </h2>
             <p className="mt-2.5 mb-0 text-sm leading-5 text-fg-secondary">
-              아래 핵심 흐름을 따라가면 수업 개설부터 채점 검토, 점수 공개까지 쉽게 이용할 수
+              아래 핵심 흐름을 따라가면 수업 개설부터 문제 등록까지 쉽게 이용할 수
               있어요.
             </p>
           </div>
@@ -75,17 +72,17 @@ export function ProfessorGuide() {
           <Card title="꼭 알아두세요" subtitle="채점과 권한 관련 주요 안내">
             <div className="grid gap-4">
               <Banner type="warning">
-                FLAG는 오답이 아니며 점수를 자동으로 깎지 않아요. 교수가 검토해 확정해요.
+                등록한 문제는 학생에게 바로 보입니다.
               </Banner>
               <Banner type="info">
-                검토하지 않은 제출은 점수 공개 시점에 자동 채점 점수로 일괄 확정돼요.
+                문제를 등록할 때 테스트케이스의 공개 여부를 지정할 수 있어요.
               </Banner>
             </div>
           </Card>
         </div>
 
         {/* 판정 코드 */}
-        <Card title="판정 코드 안내" subtitle="AutoTA에서 사용하는 여섯 가지 판정입니다.">
+        <Card title="판정 코드 안내" subtitle="AutoTA에서 사용하는 다섯 가지 판정입니다.">
           <div className="grid grid-cols-3 gap-4">
             {VERDICTS.map((v) => (
               <div

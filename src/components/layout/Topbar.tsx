@@ -6,6 +6,7 @@ export interface TopbarProps {
   responsive?: boolean;
   user: { name: string; sub: string };
   hasUnread?: boolean;
+  hideNotifications?: boolean;
   searchPlaceholder?: string;
   onSearch?: (q: string) => void;
   onBellClick?: () => void;
@@ -18,6 +19,7 @@ export function Topbar({
   user,
   responsive,
   hasUnread,
+  hideNotifications,
   searchPlaceholder = "문제, 학생 또는 제출 ID 검색",
   onSearch,
   onBellClick,
@@ -47,18 +49,20 @@ export function Topbar({
         />
       </label>
       <div className={`flex items-center gap-[26px] ${responsive ? "max-[1000px]:gap-2" : ""}`}>
-        <button
-          type="button"
-          className="relative inline-flex cursor-pointer rounded-full border-0 bg-transparent p-1.5 text-fg-body hover:bg-neutral-bg"
-          aria-label={hasUnread ? "읽지 않은 알림 있음" : "알림"}
-          aria-expanded={!!bellOpen}
-          onClick={onBellClick}
-        >
-          <Bell size={24} strokeWidth={1.75} />
-          {hasUnread && (
-            <i className="absolute top-1 right-[5px] box-border size-2.5 rounded-full border-2 border-white bg-unread-dot" />
-          )}
-        </button>
+        {!hideNotifications && (
+          <button
+            type="button"
+            className="relative inline-flex cursor-pointer rounded-full border-0 bg-transparent p-1.5 text-fg-body hover:bg-neutral-bg"
+            aria-label={hasUnread ? "읽지 않은 알림 있음" : "알림"}
+            aria-expanded={!!bellOpen}
+            onClick={onBellClick}
+          >
+            <Bell size={24} strokeWidth={1.75} />
+            {hasUnread && (
+              <i className="absolute top-1 right-[5px] box-border size-2.5 rounded-full border-2 border-white bg-unread-dot" />
+            )}
+          </button>
+        )}
         <div
           className={`border-l border-border pl-[26px] ${responsive ? "max-[1000px]:pl-2" : ""}`}
         >
@@ -66,7 +70,7 @@ export function Topbar({
           <span className="block text-sm leading-5 text-fg-secondary">{user.sub}</span>
         </div>
       </div>
-      {bellOpen && popover && (
+      {!hideNotifications && bellOpen && popover && (
         <div
           className={`absolute top-[92px] right-12 z-40 ${responsive ? "max-[1000px]:right-4 max-[1000px]:left-4" : ""}`}
         >

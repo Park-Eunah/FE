@@ -6,7 +6,6 @@ import { errorMessage } from "../../api/client";
 import { Badge, Button, Card, EmptyState, ErrorMessage, PageHeader, Select } from "../../components";
 import { DEMO_COURSE_ASSIGNMENTS } from "../../mocks/professor";
 import { readEditableProblem, type AssignmentView } from "./professorAssignments";
-import { ClassAssignmentSubmissions } from "./ClassAssignmentSubmissions";
 import {
   fetchProfessorProblemDetails,
   type ProfessorProblemDetails,
@@ -48,14 +47,12 @@ export function ClassAssignmentDetails({
   problems,
   initialProblemId,
   problemRegistrationPath,
-  reviewPath,
 }: {
   assignment?: AssignmentView;
   listPath: string;
   problems?: { id: number; title: string }[];
   initialProblemId?: number;
   problemRegistrationPath?: string;
-  reviewPath?: string;
 }) {
   const navigate = useNavigate();
   let local;
@@ -149,19 +146,13 @@ export function ClassAssignmentDetails({
                 문제 등록
               </Button>
             )}
-            {reviewPath && (
-              <Button variant="secondary" size="sm" onClick={() => navigate(reviewPath)}>
-                채점 검토
-              </Button>
-            )}
           </>
         }
       />
       {assignment && problemRegistrationPath && (
         <Card title="과제 일정">
-          <dl className="m-0 grid gap-4 min-[1000px]:grid-cols-3">
+          <dl className="m-0 grid gap-4 min-[1000px]:grid-cols-2">
             <Fact label="상태" value={ASSIGNMENT_STATUS_LABEL[assignment.status]} />
-            <Fact label="공개 시각" value={formatDate(assignment.publishAt)} />
             <Fact label="마감 시각" value={formatDate(assignment.deadline)} />
           </dl>
         </Card>
@@ -200,35 +191,12 @@ export function ClassAssignmentDetails({
               <TextBlock label="출력 형식" value={problem.outputFormat} />
             </dl>
           </Card>
-          {details?.demoInspectionPolicy && (
-            <Card title="검사 정책">
-              <dl className="m-0 grid gap-4 min-[1000px]:grid-cols-2">
-                <Fact
-                  label={details.demoInspectionPolicy.mode === "deny" ? "금지 목록" : "허용 목록"}
-                  value={(details.demoInspectionPolicy.mode === "deny"
-                    ? details.demoInspectionPolicy.deniedTags
-                    : details.demoInspectionPolicy.allowedTags
-                  ).join(", ") || "없음"}
-                />
-                <Fact label="필수 목록" value={details.demoInspectionPolicy.requiredTags.join(", ") || "없음"} />
-              </dl>
-            </Card>
-          )}
           <Card title="실행 조건 및 제출 정책">
             <dl className="m-0 grid grid-cols-3 gap-6">
               <Fact label="시간 제한" value={problem.timeLimit} />
               <Fact label="메모리 제한" value={problem.memoryLimit} />
               <Fact label="제출 마감" value={formatDate(problem.deadline)} />
               <Fact label="재제출" value={problem.resubmission ? "허용" : "허용 안 함"} />
-              {localProblem && (
-                <Fact label="화면 이탈 기록" value={localProblem.trackLeave ? "사용" : "사용 안 함"} />
-              )}
-              <Fact label="문제 상태" value={ASSIGNMENT_STATUS_LABEL[assignment.status]} />
-              {localProblem?.status === "DRAFT" ? (
-                <Fact label="공개 설정" value="초안 저장됨" />
-              ) : localProblem?.publishAt ? (
-                <Fact label="설정된 공개 일시" value={formatDate(localProblem.publishAt)} />
-              ) : null}
             </dl>
           </Card>
           <Card
@@ -266,9 +234,6 @@ export function ClassAssignmentDetails({
               <EmptyState title="등록된 테스트케이스가 없어요" />
             )}
           </Card>
-          {assignment.editKey && assignment.status !== "SCHEDULED" && (
-            <ClassAssignmentSubmissions key={assignment.editKey} assignment={assignment} />
-          )}
         </>
       ) : (
         <Card>
