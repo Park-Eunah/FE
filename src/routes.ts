@@ -5,7 +5,6 @@ export const ROUTES = {
   contactAdmin: "/contact-admin",
   admin: "/admin",
   adminLogin: "/admin/login",
-  adminUsers: "/admin/users",
   student: "/student",
   professor: "/professor",
   components: "/components",
