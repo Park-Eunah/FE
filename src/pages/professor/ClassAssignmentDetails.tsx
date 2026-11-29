@@ -10,7 +10,7 @@ import { ClassAssignmentSubmissions } from "./ClassAssignmentSubmissions";
 import {
   fetchProfessorProblemDetails,
   type ProfessorProblemDetails,
-} from "./professorProblemDetailsApi";
+} from "../../api/professorProblemDetailsApi";
 
 const dateFormatter = new Intl.DateTimeFormat("ko-KR", {
   dateStyle: "medium",

@@ -45,13 +45,13 @@ import {
   toProfessorClasses,
   type ClassInfo,
 } from "./professorClassData";
-import { COURSE_SEMESTER_PATTERN, createProfessorCourse, fetchMyCourses } from "./professorCoursesApi";
+import { COURSE_SEMESTER_PATTERN, createProfessorCourse, fetchMyCourses } from "../../api/professorCoursesApi";
 import { DEMO_COURSE_IDS } from "../../mocks/professor";
 import {
   createProfessorAssignment,
   fetchCourseAssignments,
   type CourseAssignment,
-} from "./professorCourseAssignmentsApi";
+} from "../../api/professorCourseAssignmentsApi";
 
 const STATUS_TONE = {
   PUBLISHED: "success",

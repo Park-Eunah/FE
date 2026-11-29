@@ -12,23 +12,23 @@ import {
   COURSE_SEMESTER_PATTERN,
   MY_COURSES_ENDPOINT,
   type CreatedCourse,
-} from "./src/pages/professor/professorCoursesApi";
+} from "./src/api/professorCoursesApi";
 import {
   COURSE_ASSIGNMENTS_PATH,
   ASSIGNMENT_CREATION_PATH,
   type CourseAssignment,
   type CreatedAssignment,
-} from "./src/pages/professor/professorCourseAssignmentsApi";
+} from "./src/api/professorCourseAssignmentsApi";
 import { ADMIN_STATUS_PATH, JUDGE_FAILURES_PATH } from "./src/api/admin";
 import type { ApiFailure, FieldError } from "./src/api/types";
 import { DEMO_ADMIN_STATUS, DEMO_JUDGE_FAILURES } from "./src/mocks/admin";
-import { PROBLEM_DETAILS_PATH } from "./src/pages/professor/professorProblemDetailsApi";
-import type { InspectionPolicy } from "./src/pages/professor/savedProblems";
+import { PROBLEM_DETAILS_PATH } from "./src/api/professorProblemDetailsApi";
+import type { InspectionPolicy } from "./src/api/inspectionPolicy";
 import {
   PROBLEM_REGISTRATION_PATH,
   validateProblemRegistration,
   type RegisterProblemBody,
-} from "./src/pages/professor/professorProblemRegistrationApi";
+} from "./src/api/professorProblemRegistrationApi";
 
 export default defineConfig({
   server: { port: 5173, strictPort: true },

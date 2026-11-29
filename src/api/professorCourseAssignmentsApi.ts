@@ -1,5 +1,5 @@
-import { request } from "../../api/client";
-import type { ApiSuccess, ApiVerdict, SubmissionApiStatus } from "../../api/types";
+import { request } from "./client";
+import type { ApiSuccess, ApiVerdict, SubmissionApiStatus } from "./types";
 
 export const COURSE_ASSIGNMENTS_PATH = /^\/api\/v1\/courses\/(\d+)\/assignments$/;
 export const ASSIGNMENT_CREATION_PATH = /^\/api\/v1\/professor\/courses\/(\d+)\/assignments$/;

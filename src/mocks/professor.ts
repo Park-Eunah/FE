@@ -1,8 +1,8 @@
 import type { Tone } from "../components";
 import type { ProblemStatus, TestCase } from "../pages/professor/savedProblems";
-import type { MyCoursesResponse } from "../pages/professor/professorCoursesApi";
-import type { CourseAssignmentsResponse } from "../pages/professor/professorCourseAssignmentsApi";
-import type { ProfessorProblemDetails } from "../pages/professor/professorProblemDetailsApi";
+import type { MyCoursesResponse } from "../api/professorCoursesApi";
+import type { CourseAssignmentsResponse } from "../api/professorCourseAssignmentsApi";
+import type { ProfessorProblemDetails } from "../api/professorProblemDetailsApi";
 
 export type Assignment = {
   id: number;

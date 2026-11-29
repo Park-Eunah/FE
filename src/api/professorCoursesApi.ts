@@ -1,5 +1,5 @@
-import { request } from "../../api/client";
-import type { ApiSuccess } from "../../api/types";
+import { request } from "./client";
+import type { ApiSuccess } from "./types";
 
 const MY_COURSES_PATH = "/courses/me";
 export const MY_COURSES_ENDPOINT = "/api/v1/courses/me";
