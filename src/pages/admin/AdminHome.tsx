@@ -73,10 +73,16 @@ export function AdminHome() {
   const failuresResult = useAdminLoad(loadFailures, refresh);
   const status = statusResult && "data" in statusResult ? statusResult.data : undefined;
   const failures = failuresResult && "data" in failuresResult ? failuresResult.data : undefined;
+  const lastPage = failures ? Math.max(1, Math.ceil(failures.totalCount / failures.size)) : 1;
+  const pageOutOfRange = failures !== undefined && page > lastPage;
   const search = query.trim();
 
+  useEffect(() => {
+    if (pageOutOfRange) setPage(lastPage);
+  }, [lastPage, pageOutOfRange]);
+
   const failureTable = (filtered: boolean) => {
-    if (!failuresResult) {
+    if (!failuresResult || pageOutOfRange) {
       return (
         <p role="status" className="px-5 py-4 text-sm">
           채점 실패 이력을 불러오는 중이에요.
@@ -91,13 +97,12 @@ export function AdminHome() {
       );
     }
 
-    const { items, page, size, totalCount } = failuresResult.data;
+    const { items, page, totalCount } = failuresResult.data;
     const rows = filtered && search
       ? items.filter(({ submissionId, problemId }) =>
           [submissionId, problemId].some((id) => String(id).includes(search)),
         )
       : items;
-    const pageCount = Math.max(1, Math.ceil(totalCount / size));
     return (
       <>
         <DataTable
@@ -114,7 +119,7 @@ export function AdminHome() {
         {totalCount > 0 && (
           <Pagination
             page={page}
-            pageCount={pageCount}
+            pageCount={lastPage}
             onChange={setPage}
             summary={`전체 ${totalCount.toLocaleString("ko-KR")}건`}
           />
@@ -138,10 +143,7 @@ export function AdminHome() {
         actions={
           <Button
             variant="secondary"
-            onClick={() => {
-              setPage(1);
-              setRefresh((value) => value + 1);
-            }}
+            onClick={() => setRefresh((value) => value + 1)}
           >
             새로고침
           </Button>
