@@ -1,6 +1,6 @@
-import { request } from "../../api/client";
-import type { FieldError } from "../../api/types";
-import type { InspectionPolicy } from "./savedProblems";
+import { request } from "./client";
+import type { FieldError } from "./types";
+import type { InspectionPolicy } from "./inspectionPolicy";
 
 export const PROBLEM_REGISTRATION_PATH = /^\/api\/v1\/professor\/assignments\/(\d+)\/problems$/;
 

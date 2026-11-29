@@ -27,16 +27,17 @@ import {
 } from "./professorAssignments";
 import { readProfessorClasses } from "./professorClassData";
 import { InspectionPolicyEditor } from "./InspectionPolicyEditor";
-import { saveProblem, type InspectionPolicy, type TestCase } from "./savedProblems";
+import { saveProblem, type TestCase } from "./savedProblems";
+import type { InspectionPolicy } from "../../api/inspectionPolicy";
 import { ApiError, errorMessage } from "../../api/client";
 import { DEMO_COURSE_IDS } from "../../mocks/professor";
-import { fetchMyCourses, type Course } from "./professorCoursesApi";
-import { fetchCourseAssignments, type CourseAssignment } from "./professorCourseAssignmentsApi";
+import { fetchMyCourses, type Course } from "../../api/professorCoursesApi";
+import { fetchCourseAssignments, type CourseAssignment } from "../../api/professorCourseAssignmentsApi";
 import {
   registerProfessorProblem,
   validateProblemRegistration,
   type RegisterProblemBody,
-} from "./professorProblemRegistrationApi";
+} from "../../api/professorProblemRegistrationApi";
 
 const STEPS = [
   { title: "문제 입력", description: "문제와 실행 조건", icon: BookOpen },

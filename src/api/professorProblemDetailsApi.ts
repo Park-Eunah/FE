@@ -1,5 +1,5 @@
-import { request } from "../../api/client";
-import type { InspectionPolicy } from "./savedProblems";
+import { request } from "./client";
+import type { InspectionPolicy } from "./inspectionPolicy";
 
 const PROBLEM_DETAILS_ENDPOINT = "/professor/problems";
 export const PROBLEM_DETAILS_PATH = new RegExp(`^/api/v1${PROBLEM_DETAILS_ENDPOINT}/(\\d+)$`);

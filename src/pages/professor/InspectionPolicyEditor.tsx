@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Ban, ListChecks, Plus, X } from "lucide-react";
 import { Badge, Button, Card, EmptyState, FormField, Select, SelectCard } from "../../components";
-import type { InspectionPolicy } from "./savedProblems";
+import type { InspectionPolicy } from "../../api/inspectionPolicy";
 
 const basicTags = ["print", "len", "range"];
 

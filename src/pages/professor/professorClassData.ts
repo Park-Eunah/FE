@@ -5,7 +5,7 @@ import {
   STUDENT_NAMES,
   type ClassInfo,
 } from "../../mocks/professor";
-import type { Course } from "./professorCoursesApi";
+import type { Course } from "../../api/professorCoursesApi";
 
 export type { ClassInfo };
 const storageKey = "autota.professor.classes.v2";

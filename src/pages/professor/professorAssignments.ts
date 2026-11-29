@@ -3,7 +3,7 @@ import { ASSIGNMENTS, PROBLEM_DETAILS } from "../../mocks/professor";
 import { REVIEWS } from "../../mocks/professor";
 import { readProfessorClasses } from "./professorClassData";
 import type { Assignment } from "../../mocks/professor";
-import type { CourseAssignment } from "./professorCourseAssignmentsApi";
+import type { CourseAssignment } from "../../api/professorCourseAssignmentsApi";
 import { readSavedProblems, type SavedProblem } from "./savedProblems";
 
 export type { Assignment };
