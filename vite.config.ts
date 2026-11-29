@@ -16,6 +16,7 @@ import {
 import {
   COURSE_ASSIGNMENTS_PATH,
   ASSIGNMENT_CREATION_PATH,
+  isValidAssignmentTitle,
   type CourseAssignment,
   type CreatedAssignment,
 } from "./src/api/professorCourseAssignmentsApi";
@@ -139,11 +140,11 @@ export default defineConfig({
             const title = typeof form?.title === "string" ? form.title.trim() : "";
             const dueAt = typeof form?.dueAt === "string" ? Date.parse(form.dueAt) : NaN;
             const errors: FieldError[] = [];
-            if (!title) {
+            if (!isValidAssignmentTitle(title)) {
               errors.push({
                 field: "title",
                 rejectedValue: form?.title ?? null,
-                reason: "과제명을 입력해주세요.",
+                reason: "과제명은 1~100자로 입력해주세요.",
               });
             }
             if (!(dueAt > Date.now())) {

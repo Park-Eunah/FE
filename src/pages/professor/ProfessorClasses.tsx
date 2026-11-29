@@ -50,6 +50,7 @@ import { DEMO_COURSE_IDS } from "../../mocks/professor";
 import {
   createProfessorAssignment,
   fetchCourseAssignments,
+  isValidAssignmentTitle,
   type CourseAssignment,
 } from "../../api/professorCourseAssignmentsApi";
 
@@ -177,15 +178,20 @@ export function ProfessorClasses() {
 
   const createAssignment = async () => {
     if (numericCourseId === undefined || creatingAssignment) return;
+    const title = assignmentTitle.trim();
     const dueAt = Date.parse(assignmentDueAt);
-    if (!assignmentTitle.trim() || !(dueAt > Date.now())) {
-      setAssignmentCreationError("과제명을 입력하고 마감 시각을 현재 시각 이후로 설정해주세요.");
+    if (!isValidAssignmentTitle(title)) {
+      setAssignmentCreationError("과제명은 1~100자로 입력해주세요.");
+      return;
+    }
+    if (!(dueAt > Date.now())) {
+      setAssignmentCreationError("마감 시각을 현재 시각 이후로 설정해주세요.");
       return;
     }
     setCreatingAssignment(true);
     try {
       const assignment = await createProfessorAssignment(numericCourseId, {
-        title: assignmentTitle.trim(),
+        title,
         dueAt: new Date(dueAt).toISOString(),
       });
       setShowAssignmentCreation(false);
