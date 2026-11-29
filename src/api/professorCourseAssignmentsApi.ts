@@ -6,6 +6,10 @@ export const ASSIGNMENT_CREATION_PATH = /^\/api\/v1\/professor\/courses\/(\d+)\/
 
 export type CreateAssignmentBody = { title: string; dueAt: string };
 
+export function isValidAssignmentTitle(title: string) {
+  return title.length >= 1 && title.length <= 100;
+}
+
 export type CreatedAssignment = CreateAssignmentBody & {
   id: number;
   courseId: number;
