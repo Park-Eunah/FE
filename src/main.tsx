@@ -8,7 +8,6 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ToastProvider } from "./components";
 import { AdminHome } from "./pages/admin/AdminHome";
-import { AdminUsers } from "./pages/admin/AdminUsers";
 import { AdminLogin, ContactAdmin, ForgotPassword, Login } from "./pages/auth";
 import { ComponentGallery } from "./pages/ComponentGallery";
 import {
@@ -68,7 +67,6 @@ createRoot(document.getElementById("root")!).render(
         <Route path={ROUTES.professorNotices} element={<ProfessorNotices />} />
 
         <Route path={ROUTES.admin} element={<AdminHome />} />
-        <Route path={ROUTES.adminUsers} element={<AdminUsers />} />
 
         <Route path={ROUTES.components} element={<ComponentGallery />} />
         {/* 서비스 화면 예시(나중에 정식 화면으로 교체) */}

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Server, Users } from "lucide-react";
+import { Server } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Modal, NotificationPanel, Sidebar, SidebarHelpCard, Topbar } from "../../components";
 import { ROUTES } from "../../routes";
@@ -7,7 +7,6 @@ import { ROUTES } from "../../routes";
 const ICON = { size: 24, strokeWidth: 1.75 };
 const MENU = [
   { path: ROUTES.admin, label: "시스템 현황", icon: <Server {...ICON} /> },
-  { path: ROUTES.adminUsers, label: "사용자 · 권한", icon: <Users {...ICON} /> },
 ];
 interface AdminLayoutProps {
   children: ReactNode;
