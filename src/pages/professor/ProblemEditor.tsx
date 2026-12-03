@@ -173,6 +173,7 @@ function ProblemEditorForm({
   const [pendingRegistration, setPendingRegistration] = useState<RegisterProblemBody>();
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  const selectedCourse = courses.find((item) => String(item.id) === targetCourse);
 
   useEffect(() => {
     if (!registering) return;
@@ -362,7 +363,7 @@ function ProblemEditorForm({
     <ProfessorLayout>
       <PageHeader
         responsive
-        eyebrow={original ? original.title : `${course?.title ?? "PROFESSOR"} · NEW ASSIGNMENT`}
+        eyebrow={original?.title ?? selectedCourse?.name ?? "PROFESSOR"}
         title={editingAssignment ? "문제 수정" : "새 문제 만들기"}
         description={STEP_DESCRIPTION[step]}
         actions={

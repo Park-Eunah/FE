@@ -272,8 +272,11 @@ export function ClassAssignmentDetails({
         </>
       ) : (
         <Card>
-          {assignment && problemRegistrationPath ? (
-            <EmptyState title="등록된 문제가 없어요" description="문제 등록 버튼으로 추가해주세요." />
+          {assignment && problems?.length === 0 ? (
+            <EmptyState
+              title="등록된 문제가 없어요"
+              description={problemRegistrationPath ? "문제 등록 버튼으로 추가해주세요." : undefined}
+            />
           ) : (
             <EmptyState
               title="과제를 찾을 수 없어요"

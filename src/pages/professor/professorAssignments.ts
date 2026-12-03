@@ -183,6 +183,8 @@ export function mergeCourseAssignments(
     };
     return [assignment];
   });
+  if (!isDemoCourse) return rows;
+
   const localOnly = localAssignments.filter(
     (item) =>
       item.classId === courseId &&

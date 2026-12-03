@@ -1,5 +1,6 @@
 import { PROFESSOR_NOTIFICATIONS, PROFESSOR_NOTICE_FOR_NOTIFICATION } from "../../mocks/professor";
 import { ROUTES } from "../../routes";
+import { getUser } from "../../auth/storage";
 import { useEffect, useState, type ReactNode } from "react";
 import { BookOpen, FileText, Flag, Home, Users } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -31,6 +32,8 @@ export interface ProfessorLayoutProps {
 export function ProfessorLayout({ onSearch, searchPlaceholder, children }: ProfessorLayoutProps) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const user = getUser();
+  const name = user?.role === "PROFESSOR" ? user.name?.trim() : undefined;
   const pendingCount = getPendingReviews(useProfessorMockState()).length;
   const [bellOpen, setBellOpen] = useState(false);
   const [notifications, setNotifications] = useState(PROFESSOR_NOTIFICATIONS);
@@ -68,7 +71,7 @@ export function ProfessorLayout({ onSearch, searchPlaceholder, children }: Profe
       <Sidebar
         responsive
         role="professor"
-        userInitial="박"
+        userInitial={name?.slice(0, 1) || "교"}
         sectionLabel="강의 관리"
         menuItems={menuItems}
         activePath={activePath}
@@ -79,8 +82,7 @@ export function ProfessorLayout({ onSearch, searchPlaceholder, children }: Profe
       <div className="min-w-0">
         <Topbar
           responsive
-          // TODO: 로그인 API 연결 후 로그인한 교수 정보로 교체
-          user={{ name: "박서연 교수", sub: "컴퓨터공학과" }}
+          user={{ name: name || "교수 계정", sub: "교수" }}
           hasUnread={notifications.some((n) => n.unread)}
           onSearch={onSearch}
           searchPlaceholder={searchPlaceholder}
