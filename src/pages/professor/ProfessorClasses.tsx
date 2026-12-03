@@ -51,6 +51,7 @@ import {
   createProfessorAssignment,
   fetchCourseAssignments,
   isValidAssignmentTitle,
+  parseAssignmentDueAt,
   type CourseAssignment,
 } from "../../api/professorCourseAssignmentsApi";
 
@@ -179,12 +180,12 @@ export function ProfessorClasses() {
   const createAssignment = async () => {
     if (numericCourseId === undefined || creatingAssignment) return;
     const title = assignmentTitle.trim();
-    const dueAt = Date.parse(assignmentDueAt);
+    const dueAt = assignmentDueAt.length === 16 ? `${assignmentDueAt}:00` : assignmentDueAt;
     if (!isValidAssignmentTitle(title)) {
       setAssignmentCreationError("과제명은 1~100자로 입력해주세요.");
       return;
     }
-    if (!(dueAt > Date.now())) {
+    if (!(parseAssignmentDueAt(dueAt) > Date.now())) {
       setAssignmentCreationError("마감 시각을 현재 시각 이후로 설정해주세요.");
       return;
     }
@@ -192,7 +193,7 @@ export function ProfessorClasses() {
     try {
       const assignment = await createProfessorAssignment(numericCourseId, {
         title,
-        dueAt: new Date(dueAt).toISOString(),
+        dueAt,
       });
       setShowAssignmentCreation(false);
       setAssignmentAttempt((attempt) => attempt + 1);

@@ -10,6 +10,11 @@ export function isValidAssignmentTitle(title: string) {
   return title.length >= 1 && title.length <= 100;
 }
 
+export function parseAssignmentDueAt(value: string) {
+  const hasOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value);
+  return Date.parse(hasOffset ? value : `${value}+09:00`);
+}
+
 export type CreatedAssignment = CreateAssignmentBody & {
   id: number;
   courseId: number;
