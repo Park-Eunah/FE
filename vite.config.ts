@@ -17,6 +17,7 @@ import {
   COURSE_ASSIGNMENTS_PATH,
   ASSIGNMENT_CREATION_PATH,
   isValidAssignmentTitle,
+  parseAssignmentDueAt,
   type CourseAssignment,
   type CreatedAssignment,
 } from "./src/api/professorCourseAssignmentsApi";
@@ -140,7 +141,7 @@ export default defineConfig({
             if (!list || !course) return fail(404, "COURSE-001", "수업을 찾을 수 없습니다.");
             const form = value as { title?: unknown; dueAt?: unknown } | null;
             const title = typeof form?.title === "string" ? form.title.trim() : "";
-            const dueAt = typeof form?.dueAt === "string" ? Date.parse(form.dueAt) : NaN;
+            const dueAt = typeof form?.dueAt === "string" ? parseAssignmentDueAt(form.dueAt) : NaN;
             const errors: FieldError[] = [];
             if (!isValidAssignmentTitle(title)) {
               errors.push({
