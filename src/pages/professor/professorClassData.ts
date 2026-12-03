@@ -44,11 +44,12 @@ function formatSemester(semester: string) {
 type CourseListFields = Pick<Course, "id" | "name" | "semester" | "studentCount" | "joinCode">;
 
 export function toProfessorClass(course: CourseListFields, saved = readProfessorClasses()): ClassInfo {
-  const demoId = import.meta.env.VITE_API_BASE_URL?.trim()
+  const hasServer = Boolean(import.meta.env.VITE_API_BASE_URL?.trim());
+  const demoId = hasServer
     ? undefined
     : DEMO_COURSE_IDS.get(course.id);
   const id = demoId ?? String(course.id);
-  const previous = saved.find((item) => item.id === id);
+  const previous = hasServer ? undefined : saved.find((item) => item.id === id);
   const original = CLASSES.find((item) => item.id === id);
   return {
     id,
@@ -61,6 +62,9 @@ export function toProfessorClass(course: CourseListFields, saved = readProfessor
 }
 
 export function toProfessorClasses(courses: CourseListFields[]): ClassInfo[] {
+  if (import.meta.env.VITE_API_BASE_URL?.trim()) {
+    return courses.map((course) => toProfessorClass(course, []));
+  }
   const saved = readProfessorClasses();
   const classes = courses.map((course) => toProfessorClass(course, saved));
   return [...classes, ...saved.filter((item) => item.id.startsWith("local-"))];

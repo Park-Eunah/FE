@@ -19,7 +19,6 @@ import {
   useToast,
 } from "../../components";
 import { formatAssignmentDeadline } from "./professorAssignments";
-import { readProfessorClasses } from "./professorClassData";
 import type { TestCase } from "./savedProblems";
 import { ApiError, errorMessage } from "../../api/client";
 import { DEMO_COURSE_IDS } from "../../mocks/professor";
@@ -84,7 +83,6 @@ function ProblemEditorForm({
 }) {
   const navigate = useNavigate();
   const toast = useToast();
-  const course = readProfessorClasses().find((item) => item.id === courseId);
   const returnPath = courseId
     ? `${ROUTES.professorClasses}?course=${encodeURIComponent(courseId)}`
     : ROUTES.professorProblems;
@@ -115,6 +113,7 @@ function ProblemEditorForm({
   const [pendingRegistration, setPendingRegistration] = useState<RegisterProblemBody>();
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  const course = courses.find((item) => String(item.id) === targetCourse);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -233,7 +232,7 @@ function ProblemEditorForm({
     <ProfessorLayout>
       <PageHeader
         responsive
-        eyebrow={course?.title ?? "PROFESSOR"}
+        eyebrow={course?.name ?? "PROFESSOR"}
         title="새 문제 만들기"
         description={STEP_DESCRIPTION[step]}
         actions={

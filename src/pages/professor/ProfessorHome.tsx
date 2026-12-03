@@ -1,47 +1,55 @@
-import { HOME_COURSES } from "../../mocks/professor";
+import { useEffect, useState } from "react";
+import { errorMessage } from "../../api/client";
+import { fetchMyCourses, type Course } from "../../api/professorCoursesApi";
+import { getUser } from "../../auth/storage";
 import { ROUTES } from "../../routes";
-import { ArrowRight, BookOpen, Check } from "lucide-react";
+import { ArrowRight, BookOpen, ListChecks } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   Button,
   ProfessorLayout,
   Card,
-  IndexChip,
+  EmptyState,
+  ErrorMessage,
   ListRow,
   PageHeader,
-  ProgressRing,
   StatCard,
 } from "../../components";
-import { readProfessorClasses } from "./professorClassData";
-import {
-  getAssignmentStatus,
-  readProfessorAssignments,
-  useAssignmentClock,
-} from "./professorAssignments";
+import { toProfessorClass } from "./professorClassData";
 
 const ICON = { size: 24, strokeWidth: 1.75 } as const;
 
 export function ProfessorHome() {
   const navigate = useNavigate();
-  const classes = readProfessorClasses();
-  const assignments = readProfessorAssignments();
-  const now = useAssignmentClock(assignments);
-  const active = assignments.filter(
-    (assignment) => getAssignmentStatus(assignment, now) === "PUBLISHED",
-  );
-  const submissionRate = (items: typeof assignments) => {
-    const capacity = items.reduce((sum, item) => sum + item.total, 0);
-    return capacity
-      ? Math.round((items.reduce((sum, item) => sum + item.submitted, 0) / capacity) * 100)
-      : 0;
-  };
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<
+    { courses: Course[] } | { error: string }
+  >();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchMyCourses(controller.signal)
+      .then((courses) => {
+        if (!controller.signal.aborted) setResult({ courses });
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setResult({ error: errorMessage(error, "수업 현황을 불러오지 못했어요.") });
+        }
+      });
+    return () => controller.abort();
+  }, [attempt]);
+
+  const courses = result && "courses" in result ? result.courses : undefined;
+  const assignmentCount = courses?.reduce((total, course) => total + course.assignmentCount, 0);
+  const user = getUser();
+  const professorName = user?.role === "PROFESSOR" ? user.name : courses?.[0]?.professorName;
 
   return (
     <ProfessorLayout>
       <PageHeader
         responsive
-        eyebrow="2025년 봄학기"
-        title="안녕하세요, 박서연 교수님"
+        title={professorName ? `안녕하세요, ${professorName} 교수님` : "교수 홈"}
         description="수업과 과제 운영 현황을 확인하고 필요한 업무를 이어가세요."
       />
 
@@ -50,26 +58,23 @@ export function ProfessorHome() {
           wrapValue
           icon={<BookOpen {...ICON} />}
           label="내 수업"
-          value={classes.length}
+          value={courses?.length ?? "—"}
           aria-label="수업 관리로 이동"
           onClick={() => navigate(ROUTES.professorClasses)}
         />
         <StatCard
           wrapValue
           tone="green"
-          icon={<Check {...ICON} />}
-          label="평균 제출률"
-          value={active.length ? `${submissionRate(active)}%` : "—"}
-          sub="진행 과제 기준"
-          aria-label="문제 관리로 이동"
-          onClick={() => navigate(ROUTES.professorProblems)}
+          icon={<ListChecks {...ICON} />}
+          label="등록된 과제"
+          value={assignmentCount ?? "—"}
         />
       </div>
 
       <Card
         padding="table"
         title="수업 현황"
-        subtitle="담당 수업의 수강생과 과제 제출률을 확인하세요."
+        subtitle="담당 수업별 수강생 수와 등록된 과제를 확인하세요."
         action={
           <Button variant="link" type="button" onClick={() => navigate(ROUTES.professorClasses)}>
             전체 수업
@@ -77,16 +82,34 @@ export function ProfessorHome() {
           </Button>
         }
       >
-        {HOME_COURSES.map(({ id, tone }) => {
-          const course = classes.find((item) => item.id === id);
-          if (!course) return null;
-          const activeProblems = active.filter((item) => item.classId === course.id);
+        {!result && (
+          <p role="status" className="px-5 py-4 text-sm text-fg-secondary">
+            수업 현황을 불러오는 중이에요.
+          </p>
+        )}
+        {result && "error" in result && (
+          <div className="flex flex-col items-start gap-3 px-5 py-4">
+            <ErrorMessage>{result.error}</ErrorMessage>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setResult(undefined);
+                setAttempt((value) => value + 1);
+              }}
+            >
+              다시 시도
+            </Button>
+          </div>
+        )}
+        {courses?.length === 0 && <EmptyState title="등록된 수업이 없어요" />}
+        {courses?.map((item) => {
+          const course = toProfessorClass(item, []);
           return (
             <ListRow
               keyboardNavigation
               preserveTrailingWidth
               key={course.id}
-              leading={<IndexChip tone={tone}>{course.code.split("-")[0]}</IndexChip>}
+              leading={<BookOpen {...ICON} aria-hidden />}
               title={course.title}
               subtitle={course.term}
               onClick={() =>
@@ -100,21 +123,11 @@ export function ProfessorHome() {
                   </span>
                   <span className="w-28">
                     <small className="block text-sm leading-5 text-fg-secondary">
-                      진행 중 과제
+                      과제
                     </small>
                     <b className="text-base leading-6">
-                      {activeProblems.length ? `${activeProblems.length}개` : "없음"}
+                      {item.assignmentCount}개
                     </b>
-                  </span>
-                  <span className="flex items-center gap-3">
-                    <small className="text-sm leading-5 text-fg-secondary">제출률</small>
-                    <span className="grid w-14 place-items-center">
-                      {activeProblems.length ? (
-                        <ProgressRing percent={submissionRate(activeProblems)} />
-                      ) : (
-                        "—"
-                      )}
-                    </span>
                   </span>
                 </>
               }
