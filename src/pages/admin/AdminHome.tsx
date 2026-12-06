@@ -82,22 +82,8 @@ export function AdminHome() {
   }, [lastPage, pageOutOfRange]);
 
   const failureTable = (filtered: boolean) => {
-    if (!failuresResult || pageOutOfRange) {
-      return (
-        <p role="status" className="px-5 py-4 text-sm">
-          채점 실패 이력을 불러오는 중이에요.
-        </p>
-      );
-    }
-    if ("error" in failuresResult) {
-      return (
-        <div className="px-5 py-4">
-          <ErrorMessage>{failuresResult.error}</ErrorMessage>
-        </div>
-      );
-    }
-
-    const { items, page, totalCount } = failuresResult.data;
+    const visiblePage = pageOutOfRange ? undefined : failures;
+    const items = visiblePage?.items ?? [];
     const rows = filtered && search
       ? items.filter(({ submissionId, problemId }) =>
           [submissionId, problemId].some((id) => String(id).includes(search)),
@@ -107,21 +93,32 @@ export function AdminHome() {
       <>
         <DataTable
           horizontalScroll
+          keepHeadersWhenEmpty
           columns={failureColumns}
           rows={rows}
           rowKey={(row) => row.submissionId}
           empty={
-            <EmptyState
-              title={filtered && search ? "검색 결과가 없어요" : "채점 실패 이력이 없어요"}
-            />
+            !failuresResult || pageOutOfRange ? (
+              <p role="status" className="px-5 py-4 text-sm text-fg-secondary">
+                채점 실패 이력을 불러오는 중이에요.
+              </p>
+            ) : "error" in failuresResult ? (
+              <div className="px-5 py-4">
+                <ErrorMessage>{failuresResult.error}</ErrorMessage>
+              </div>
+            ) : (
+              <EmptyState
+                title={filtered && search ? "검색 결과가 없어요" : "채점 실패 이력이 없어요"}
+              />
+            )
           }
         />
-        {totalCount > 0 && (
+        {visiblePage && visiblePage.totalCount > 0 && (
           <Pagination
-            page={page}
+            page={visiblePage.page}
             pageCount={lastPage}
             onChange={setPage}
-            summary={`전체 ${totalCount.toLocaleString("ko-KR")}건`}
+            summary={`전체 ${visiblePage.totalCount.toLocaleString("ko-KR")}건`}
           />
         )}
       </>
@@ -149,76 +146,79 @@ export function AdminHome() {
           </Button>
         }
       />
-      {!statusResult ? (
-        <Card>
-          <p role="status" className="text-sm">시스템 현황을 불러오는 중이에요.</p>
-        </Card>
-      ) : "error" in statusResult ? (
-        <Card><ErrorMessage>{statusResult.error}</ErrorMessage></Card>
-      ) : status && (
-        <>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-5">
-            <StatCard
-              wrapValue
-              tone="orange"
-              icon={<History {...ICON} />}
-              label="큐 대기 건수"
-              value={status.queues.reduce((sum, queue) => sum + queue.ready, 0)}
-            />
-            <StatCard
-              wrapValue
-              icon={<Server {...ICON} />}
-              label="워커 소비자"
-              value={status.workers.judge + status.workers.lint}
-              sub={`채점 ${status.workers.judge} · 검사 ${status.workers.lint}`}
-            />
-            <StatCard
-              wrapValue
-              tone="green"
-              icon={<Clock3 {...ICON} />}
-              label="평균 채점 시간"
-              value={
-                status.avgJudgeTimeMs === null
-                  ? "집계 없음"
-                  : `${(status.avgJudgeTimeMs / 1000).toLocaleString("ko-KR")}초`
-              }
-              sub={`오늘 채점 완료 ${status.todayJudged.toLocaleString("ko-KR")}건`}
-            />
-            <StatCard
-              wrapValue
-              tone="red"
-              icon={<Flag {...ICON} />}
-              label="채점 실패"
-              value={failures?.totalCount ?? "—"}
-            />
-          </div>
-          {status.queues.length > 0 ? (
-            <BarChart
-              title="큐별 대기 건수"
-              legend="대기 중 메시지"
-              data={status.queues.map((queue) => queue.ready)}
-              labels={status.queues.map((queue) => queue.name)}
-              plotHeight={300}
-              showValues
-            />
-          ) : (
-            <Card title="큐별 대기 건수"><EmptyState title="표시할 큐가 없어요" /></Card>
-          )}
-          <Card title="큐 처리 현황" padding="table">
-            <DataTable
-              horizontalScroll
-              rows={status.queues}
-              rowKey={(queue) => queue.name}
-              columns={[
-                { key: "name", header: "큐" },
-                { key: "ready", header: "대기 중" },
-                { key: "unacked", header: "처리 중", render: (queue) => queue.unacked ?? "집계 없음" },
-              ]}
-              empty={<EmptyState title="표시할 큐가 없어요" />}
-            />
-          </Card>
-        </>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-5">
+        <StatCard
+          wrapValue
+          tone="orange"
+          icon={<History {...ICON} />}
+          label="큐 대기 건수"
+          value={status?.queues.reduce((sum, queue) => sum + queue.ready, 0) ?? "—"}
+        />
+        <StatCard
+          wrapValue
+          icon={<Server {...ICON} />}
+          label="워커 소비자"
+          value={status ? status.workers.judge + status.workers.lint : "—"}
+          sub={status && `채점 ${status.workers.judge} · 검사 ${status.workers.lint}`}
+        />
+        <StatCard
+          wrapValue
+          tone="green"
+          icon={<Clock3 {...ICON} />}
+          label="평균 채점 시간"
+          value={
+            !status
+              ? "—"
+              : status.avgJudgeTimeMs === null
+                ? "집계 없음"
+                : `${(status.avgJudgeTimeMs / 1000).toLocaleString("ko-KR")}초`
+          }
+          sub={status && `오늘 채점 완료 ${status.todayJudged.toLocaleString("ko-KR")}건`}
+        />
+        <StatCard
+          wrapValue
+          tone="red"
+          icon={<Flag {...ICON} />}
+          label="채점 실패"
+          value={failures?.totalCount ?? "—"}
+        />
+      </div>
+      {status && status.queues.length > 0 && (
+        <BarChart
+          title="큐별 대기 건수"
+          legend="대기 중 메시지"
+          data={status.queues.map((queue) => queue.ready)}
+          labels={status.queues.map((queue) => queue.name)}
+          plotHeight={300}
+          showValues
+        />
       )}
+      <Card title="큐 처리 현황" padding="table">
+        <DataTable
+          horizontalScroll
+          keepHeadersWhenEmpty
+          rows={status?.queues ?? []}
+          rowKey={(queue) => queue.name}
+          columns={[
+            { key: "name", header: "큐" },
+            { key: "ready", header: "대기 중" },
+            { key: "unacked", header: "처리 중", render: (queue) => queue.unacked ?? "집계 없음" },
+          ]}
+          empty={
+            !statusResult ? (
+              <p role="status" className="px-5 py-4 text-sm text-fg-secondary">
+                시스템 현황을 불러오는 중이에요.
+              </p>
+            ) : "error" in statusResult ? (
+              <div className="px-5 py-4">
+                <ErrorMessage>{statusResult.error}</ErrorMessage>
+              </div>
+            ) : (
+              <EmptyState title="표시할 큐가 없어요" />
+            )
+          }
+        />
+      </Card>
       <Card
         title="채점 실패 이력"
         subtitle="재시도 후 최종 실패한 채점을 최신순으로 확인합니다."

@@ -1,5 +1,5 @@
 import { ROUTES } from "../../routes";
-import { getUser } from "../../auth/storage";
+import { clearAuth, getUser } from "../../auth/storage";
 import { type ReactNode } from "react";
 import { BookOpen, Home, Users } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -43,7 +43,10 @@ export function ProfessorLayout({ onSearch, searchPlaceholder, children }: Profe
         menuItems={MENU}
         activePath={activePath}
         onNavigate={navigate}
-        onLogout={() => navigate(ROUTES.login)} // TODO: 로그아웃 API 연결
+        onLogout={() => {
+          clearAuth();
+          navigate(ROUTES.login);
+        }}
         helpCard={<SidebarHelpCard onClick={() => navigate(ROUTES.professorGuide)} />}
       />
       <div className="min-w-0">

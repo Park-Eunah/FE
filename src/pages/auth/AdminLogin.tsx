@@ -1,8 +1,9 @@
 import { ROUTES } from "../../routes";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, ShieldCheck } from "lucide-react";
-import { AuthLayout, Banner, Button, Checkbox, FormField } from "../../components";
+import { AuthLayout, Banner, Button, Checkbox, ErrorMessage, FormField } from "../../components";
+import { describeLoginError, signInForRole } from "../../api/auth";
 
 export function AdminLogin() {
   const navigate = useNavigate();
@@ -10,17 +11,33 @@ export function AdminLogin() {
   const [password, setPassword] = useState("");
   const [trust, setTrust] = useState(false);
   const [error, setError] = useState<{ email?: string; password?: string }>({});
+  const [formError, setFormError] = useState<string>();
+  const [loading, setLoading] = useState(false);
+  const submitting = useRef(false);
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting.current) return;
+    setFormError(undefined);
     const next: typeof error = {};
     if (!email.trim()) next.email = "관리자 이메일을 입력하세요";
     else if (!/^\S+@\S+\.\S+$/.test(email)) next.email = "올바른 이메일 형식을 입력하세요";
     if (!password) next.password = "관리자 비밀번호를 입력하세요";
     setError(next);
-    if (Object.keys(next).length === 0) {
-      // TODO: 관리자 로그인 API 연결 (email, password, trust 전달). 연결 전에는 관리자 화면으로 바로 이동
-      navigate(ROUTES.admin);
+    if (Object.keys(next).length) return;
+
+    submitting.current = true;
+    setLoading(true);
+    try {
+      await signInForRole({ email: email.trim(), password }, "ADMIN", trust);
+      navigate(ROUTES.admin, { replace: true });
+    } catch (error) {
+      const { fields, form } = describeLoginError(error);
+      setError(fields);
+      setFormError(form);
+    } finally {
+      submitting.current = false;
+      setLoading(false);
     }
   };
 
@@ -85,7 +102,8 @@ export function AdminLogin() {
       </div>
 
       <div className="[&>button]:w-full">
-        <Button type="submit" size="lg">
+        {formError && <ErrorMessage>{formError}</ErrorMessage>}
+        <Button type="submit" size="lg" loading={loading}>
           관리자 로그인
           <ArrowRight size={24} strokeWidth={1.75} />
         </Button>

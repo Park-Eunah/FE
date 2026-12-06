@@ -19,6 +19,7 @@ export interface DataTableProps<T> {
   horizontalScroll?: boolean;
   loading?: boolean;
   empty?: ReactNode;
+  keepHeadersWhenEmpty?: boolean;
   error?: string;
   selectedKey?: string | number;
 }
@@ -36,6 +37,7 @@ export function DataTable<T extends Record<string, any>>({
   horizontalScroll,
   loading,
   empty,
+  keepHeadersWhenEmpty,
   error,
   selectedKey,
 }: DataTableProps<T>) {
@@ -48,7 +50,8 @@ export function DataTable<T extends Record<string, any>>({
         ))}
       </div>
     );
-  if (rows.length === 0) return <>{empty ?? <EmptyState title="표시할 항목이 없어요" />}</>;
+  const emptyContent = empty ?? <EmptyState title="표시할 항목이 없어요" />;
+  if (rows.length === 0 && !keepHeadersWhenEmpty) return <>{emptyContent}</>;
   const table = (
     <table className="w-full border-collapse">
       <thead>
@@ -62,6 +65,11 @@ export function DataTable<T extends Record<string, any>>({
         </tr>
       </thead>
       <tbody className="[&>tr:last-child>td]:border-b-0">
+        {rows.length === 0 && (
+          <tr>
+            <td colSpan={columns.length + (onRowClick ? 1 : 0)}>{emptyContent}</td>
+          </tr>
+        )}
         {rows.map((row) => {
           const k = rowKey(row);
           const cls = [

@@ -1,14 +1,17 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, Code2, FileText, Mail, ShieldCheck } from "lucide-react";
 import {
   AuthLayout,
   Button,
   Checkbox,
+  ErrorMessage,
   FormField,
   SelectCard,
 } from "../../components";
 import { linkButtonBase } from "../../components/ui/classes";
+import { describeLoginError, signInForRole } from "../../api/auth";
+import { ROUTES } from "../../routes";
 
 type LoginRole = "student" | "professor";
 
@@ -19,18 +22,39 @@ export function Login() {
   const [password, setPassword] = useState("");
   const [keep, setKeep] = useState(false);
   const [error, setError] = useState<{ email?: string; password?: string }>({});
+  const [formError, setFormError] = useState<string>();
+  const [loading, setLoading] = useState(false);
+  const submitting = useRef(false);
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting.current) return;
+    setFormError(undefined);
     const next: typeof error = {};
     if (!email.trim()) next.email = "이메일을 입력하세요";
     else if (!/^\S+@\S+\.\S+$/.test(email))
       next.email = "올바른 이메일 형식을 입력하세요";
     if (!password) next.password = "비밀번호를 입력하세요";
     setError(next);
-    if (Object.keys(next).length === 0) {
-      // TODO: 로그인 API 연결 (role, email, password, keep 전달). 연결 전에는 역할별 화면으로 바로 이동
-      navigate(role === "student" ? "/student" : "/professor");
+    if (Object.keys(next).length) return;
+
+    if (role === "student") {
+      navigate(ROUTES.student);
+      return;
+    }
+
+    submitting.current = true;
+    setLoading(true);
+    try {
+      await signInForRole({ email: email.trim(), password }, "PROFESSOR", keep);
+      navigate(ROUTES.professor, { replace: true });
+    } catch (error) {
+      const { fields, form } = describeLoginError(error);
+      setError(fields);
+      setFormError(form);
+    } finally {
+      submitting.current = false;
+      setLoading(false);
     }
   };
 
@@ -56,7 +80,12 @@ export function Login() {
           title="학생"
           description="문제 풀이와 채점 결과 확인"
           selected={role === "student"}
-          onSelect={() => setRole("student")}
+          onSelect={() => {
+            if (!submitting.current) {
+              setRole("student");
+              setFormError(undefined);
+            }
+          }}
         />
         <SelectCard
           icon={<FileText size={26} strokeWidth={1.75} />}
@@ -102,7 +131,8 @@ export function Login() {
       </div>
 
       <div className="[&>button]:w-full">
-        <Button type="submit" size="lg">
+        {formError && <ErrorMessage>{formError}</ErrorMessage>}
+        <Button type="submit" size="lg" loading={loading}>
           로그인
           <ArrowRight size={20} strokeWidth={1.75} />
         </Button>

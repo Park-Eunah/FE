@@ -3,6 +3,7 @@ import { Server } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Modal, NotificationPanel, Sidebar, SidebarHelpCard, Topbar } from "../../components";
 import { ROUTES } from "../../routes";
+import { clearAuth, getUser } from "../../auth/storage";
 
 const ICON = { size: 24, strokeWidth: 1.75 };
 const MENU = [
@@ -25,6 +26,8 @@ export function AdminLayout({
 }: AdminLayoutProps) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const user = getUser();
+  const name = user?.role === "ADMIN" ? user.name?.trim() : undefined;
   const [bellOpen, setBellOpen] = useState(false);
   const [unread, setUnread] = useState(true);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -39,19 +42,22 @@ export function AdminLayout({
       <Sidebar
         responsive
         role="admin"
-        userInitial="관"
+        userInitial={name?.slice(0, 1) || "관"}
         sectionLabel="시스템"
         menuItems={MENU}
         activePath={pathname}
         onNavigate={navigate}
-        onLogout={() => navigate(ROUTES.adminLogin)}
+        onLogout={() => {
+          clearAuth();
+          navigate(ROUTES.adminLogin);
+        }}
         helpCard={<SidebarHelpCard onClick={() => setGuideOpen(true)} />}
       />
       <div className="min-w-0">
         <div className="sticky top-0 z-30">
           <Topbar
             responsive
-            user={{ name: "시스템 관리자", sub: "super admin" }}
+            user={{ name: name || "관리자 계정", sub: "관리자" }}
             hasUnread={unread && (failureCount ?? 0) > 0}
             searchPlaceholder={searchPlaceholder}
             onSearch={onSearch}
