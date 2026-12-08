@@ -1,8 +1,5 @@
 import { request } from "./client";
-import type { ApiSuccess, ApiVerdict, SubmissionApiStatus } from "./types";
-
-export const COURSE_ASSIGNMENTS_PATH = /^\/api\/v1\/courses\/(\d+)\/assignments$/;
-export const ASSIGNMENT_CREATION_PATH = /^\/api\/v1\/professor\/courses\/(\d+)\/assignments$/;
+import type { ApiVerdict, SubmissionApiStatus } from "./types";
 
 export type CreateAssignmentBody = { title: string; dueAt: string };
 
@@ -49,8 +46,6 @@ export type CourseAssignment = {
     } | null;
   }[];
 };
-
-export type CourseAssignmentsResponse = ApiSuccess<CourseAssignment[]>;
 
 export async function fetchCourseAssignments(courseId: number, signal: AbortSignal) {
   const assignments = await request<CourseAssignment[]>(`/courses/${courseId}/assignments`, {

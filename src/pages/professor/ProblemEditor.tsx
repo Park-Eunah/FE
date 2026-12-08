@@ -21,7 +21,6 @@ import {
 import { formatAssignmentDeadline } from "./professorAssignments";
 import type { TestCase } from "./savedProblems";
 import { ApiError, errorMessage } from "../../api/client";
-import { DEMO_COURSE_IDS } from "../../mocks/professor";
 import { fetchMyCourses, type Course } from "../../api/professorCoursesApi";
 import { fetchCourseAssignments, type CourseAssignment } from "../../api/professorCourseAssignmentsApi";
 import {
@@ -98,13 +97,8 @@ function ProblemEditorForm({
   const [testCases, setTestCases] = useState<TestCase[]>([]);
   const [nextCaseId, setNextCaseId] = useState(1);
   const [showErrors, setShowErrors] = useState(false);
-  const useDemoCourses = import.meta.env.DEV && !import.meta.env.VITE_API_BASE_URL?.trim();
   const [courses, setCourses] = useState<Course[]>([]);
-  const [targetCourse, setTargetCourse] = useState(() => {
-    if (!courseId) return "";
-    return [...DEMO_COURSE_IDS]
-      .find(([, id]) => id === courseId)?.[0].toString() ?? courseId;
-  });
+  const [targetCourse, setTargetCourse] = useState(courseId ?? "");
   const [targetAssignment, setTargetAssignment] = useState(assignmentId ?? "");
   const [assignments, setAssignments] = useState<CourseAssignment[]>([]);
   const [coursesError, setCoursesError] = useState("");
@@ -176,17 +170,11 @@ function ProblemEditorForm({
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      const problem = await registerProfessorProblem(
-        selectedAssignment.id,
-        pendingRegistration,
-      );
+      const problem = await registerProfessorProblem(selectedAssignment.id, pendingRegistration);
       setPendingRegistration(undefined);
       toast("success", "문제를 등록했어요.");
-      const classId = useDemoCourses
-        ? (DEMO_COURSE_IDS.get(Number(targetCourse)) ?? targetCourse)
-        : targetCourse;
       const params = new URLSearchParams({
-        course: classId,
+        course: targetCourse,
         assignmentId: String(problem.assignmentId),
         problem: String(problem.id),
       });

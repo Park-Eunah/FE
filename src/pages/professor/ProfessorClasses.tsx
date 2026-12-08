@@ -26,21 +26,14 @@ import {
   ASSIGNMENT_SORT_OPTIONS,
   formatAssignmentDeadline,
   getAssignmentStatus,
-  mergeCourseAssignments,
-  readProfessorAssignments,
+  toProfessorAssignments,
   sortAssignments,
   useAssignmentClock,
   type AssignmentState,
 } from "./professorAssignments";
 import { usePagination } from "./usePagination";
-import {
-  readProfessorClasses,
-  toProfessorClass,
-  toProfessorClasses,
-  type ClassInfo,
-} from "./professorClassData";
+import { toProfessorClass, type ClassInfo } from "./professorClassData";
 import { COURSE_SEMESTER_PATTERN, createProfessorCourse, fetchMyCourses } from "../../api/professorCoursesApi";
-import { DEMO_COURSE_IDS } from "../../mocks/professor";
 import {
   createProfessorAssignment,
   fetchCourseAssignments,
@@ -54,28 +47,23 @@ const STATUS_TONE = {
   SCHEDULED: "info",
   CLOSED: "neutral",
 } as const satisfies Record<AssignmentState, "success" | "info" | "neutral">;
-const useCourseApi = import.meta.env.DEV || Boolean(import.meta.env.VITE_API_BASE_URL?.trim());
 
 export function ProfessorClasses() {
   const navigate = useNavigate();
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [classes, setClasses] = useState<ClassInfo[]>(() =>
-    useCourseApi ? [] : readProfessorClasses(),
-  );
+  const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [loadState, setLoadState] = useState<
     { status: "loading" | "ready" } | { status: "error"; message: string }
-  >({ status: useCourseApi ? "loading" : "ready" });
+  >({ status: "loading" });
   const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
-    if (!useCourseApi) return;
-
     const controller = new AbortController();
     void fetchMyCourses(controller.signal)
       .then((courses) => {
         if (controller.signal.aborted) return;
-        setClasses(toProfessorClasses(courses));
+        setClasses(courses.map(toProfessorClass));
         setLoadState({ status: "ready" });
       })
       .catch((error: unknown) => {
@@ -99,12 +87,7 @@ export function ProfessorClasses() {
   const [creatingCourse, setCreatingCourse] = useState(false);
   const creatingCourseRef = useRef(false);
   const current = classes[selected];
-  const [allAssignments] = useState(readProfessorAssignments);
-  const numericCourseId = useCourseApi && current
-    ? (/^\d+$/.test(current.id)
-      ? Number(current.id)
-      : [...DEMO_COURSE_IDS].find(([, demoId]) => demoId === current.id)?.[0])
-    : undefined;
+  const numericCourseId = current ? Number(current.id) : undefined;
   const [assignmentAttempt, setAssignmentAttempt] = useState(0);
   const [showAssignmentCreation, setShowAssignmentCreation] = useState(false);
   const [assignmentTitle, setAssignmentTitle] = useState("");
@@ -143,25 +126,15 @@ export function ProfessorClasses() {
   const assignmentsLoading = numericCourseId !== undefined && !result;
   const assignmentsError = result && "error" in result ? result.error : undefined;
   const apiAssignments = result && "data" in result ? result.data : [];
-  const courseAssignments =
-    numericCourseId === undefined
-      ? allAssignments.filter((item) => item.classId === current?.id)
-      : current && result && "data" in result
-        ? mergeCourseAssignments(current.id, result.data, allAssignments)
-        : [];
+  const courseAssignments = current ? toProfessorAssignments(current.id, apiAssignments) : [];
   const now = useAssignmentClock(courseAssignments);
   const assignments = courseAssignments.map((item) => ({
     ...item,
     status: getAssignmentStatus(item, now),
   }));
-  const assignmentKey = searchParams.get("assignment");
   const detailAssignmentId = searchParams.get("assignmentId");
   const requestedProblemId = searchParams.get("problem");
-  const detailAssignment = assignments.find((item) =>
-    detailAssignmentId
-      ? String(item.id) === detailAssignmentId
-      : assignmentKey && item.editKey === assignmentKey,
-  );
+  const detailAssignment = assignments.find((item) => String(item.id) === detailAssignmentId);
 
   const createAssignment = async () => {
     if (numericCourseId === undefined || creatingAssignment) return;
@@ -215,7 +188,7 @@ export function ProfessorClasses() {
     creatingCourseRef.current = true;
     setCreatingCourse(true);
     try {
-      const course = toProfessorClass(await createProfessorCourse({ name, semester }), []);
+      const course = toProfessorClass(await createProfessorCourse({ name, semester }));
       setClasses((previous) => [...previous.filter((item) => item.id !== course.id), course]);
       closeNew();
       setSearchParams({ course: course.id });
@@ -245,9 +218,9 @@ export function ProfessorClasses() {
 
   return (
     <ProfessorLayout onSearch={setQuery} searchPlaceholder="수업 이름 또는 코드 검색">
-      {current && (assignmentKey || detailAssignmentId) && !assignmentsLoading && !assignmentsError ? (
+      {current && detailAssignmentId && !assignmentsLoading && !assignmentsError ? (
         <ClassAssignmentDetails
-          key={JSON.stringify([current.id, assignmentKey, detailAssignmentId, requestedProblemId])}
+          key={JSON.stringify([current.id, detailAssignmentId, requestedProblemId])}
           assignment={detailAssignment}
           initialProblemId={requestedProblemId ? Number(requestedProblemId) : undefined}
           problems={apiAssignments.find((item) => item.id === detailAssignment?.id)?.problems}
@@ -284,7 +257,7 @@ export function ProfessorClasses() {
               ) : (
                 <Button
                   icon={<Plus size={24} strokeWidth={1.75} />}
-                  disabled={!useCourseApi || loadState.status !== "ready"}
+                  disabled={loadState.status !== "ready"}
                   onClick={() => setShowNew(true)}
                 >
                   새 수업 만들기
@@ -441,15 +414,9 @@ export function ProfessorClasses() {
                         description="과제 등록 버튼으로 첫 과제를 만들어 보세요."
                       />
                     }
-                    onRowClick={(assignment) => {
-                        if (apiAssignments.some((item) => item.id === assignment.id)) {
-                          setSearchParams({ course: current.id, assignmentId: String(assignment.id) });
-                          return;
-                        }
-                        if (!assignment.editKey) return;
-                      const params = { course: current.id, assignment: assignment.editKey };
-                      setSearchParams(params);
-                    }}
+                    onRowClick={(assignment) =>
+                      setSearchParams({ course: current.id, assignmentId: String(assignment.id) })
+                    }
                     columns={[
                       {
                         key: "title",
@@ -466,7 +433,7 @@ export function ProfessorClasses() {
                         header: "제출 수",
                         render: (item) => {
                           const api = apiAssignments.find((record) => record.id === item.id);
-                          if (!api) return `${item.submitted} / ${item.total}`;
+                          if (!api) return "집계 없음";
                           if (!api.problems.length) return "집계 없음";
                           return api.problems.map((problem) => (
                             <div key={problem.id}>

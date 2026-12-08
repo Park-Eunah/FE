@@ -103,7 +103,7 @@ export function ProfessorHome() {
         )}
         {courses?.length === 0 && <EmptyState title="등록된 수업이 없어요" />}
         {courses?.map((item) => {
-          const course = toProfessorClass(item, []);
+          const course = toProfessorClass(item);
           return (
             <ListRow
               keyboardNavigation

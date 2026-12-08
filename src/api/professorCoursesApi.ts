@@ -1,10 +1,7 @@
 import { request } from "./client";
-import type { ApiSuccess } from "./types";
 
 const MY_COURSES_PATH = "/courses/me";
-export const MY_COURSES_ENDPOINT = "/api/v1/courses/me";
 const PROFESSOR_COURSES_PATH = "/professor/courses";
-export const COURSE_CREATION_ENDPOINT = `/api/v1${PROFESSOR_COURSES_PATH}`;
 export const COURSE_SEMESTER_PATTERN = /^\d{4}-[0-9]$/;
 
 export type CreateCourseBody = { name: string; semester: string };
@@ -31,8 +28,6 @@ export type Course = {
   studentCount: number;
   assignmentCount: number;
 };
-
-export type MyCoursesResponse = ApiSuccess<Course[]>;
 
 export async function fetchMyCourses(signal: AbortSignal): Promise<Course[]> {
   const courses = await request<Course[]>(MY_COURSES_PATH, { signal });
