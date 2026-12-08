@@ -4,9 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { errorMessage } from "../../api/client";
 import { Badge, Button, Card, EmptyState, ErrorMessage, PageHeader, Select } from "../../components";
-import { DEMO_COURSE_ASSIGNMENTS } from "../../mocks/professor";
-import { readEditableProblem, type AssignmentView } from "./professorAssignments";
-import { ClassAssignmentSubmissions } from "./ClassAssignmentSubmissions";
+import type { AssignmentView } from "./professorAssignments";
 import {
   fetchProfessorProblemDetails,
   type ProfessorProblemDetails,
@@ -48,38 +46,18 @@ export function ClassAssignmentDetails({
   problems,
   initialProblemId,
   problemRegistrationPath,
-  reviewPath,
 }: {
   assignment?: AssignmentView;
   listPath: string;
   problems?: { id: number; title: string }[];
   initialProblemId?: number;
   problemRegistrationPath?: string;
-  reviewPath?: string;
 }) {
   const navigate = useNavigate();
-  let local;
-  try {
-    local = assignment?.editKey ? readEditableProblem(assignment.editKey) : undefined;
-  } catch {
-    local = undefined;
-  }
-
-  const sample = local?.problem.sampleId;
-  const demoProblems =
-    sample === undefined
-      ? []
-      : [...DEMO_COURSE_ASSIGNMENTS.values()]
-          .flatMap((response) => response.data)
-          .find((item) => item.id === sample)?.problems ?? [];
-  const options = problems ?? demoProblems;
+  const options = problems ?? [];
   const [selectedProblemId, setSelectedProblemId] = useState(initialProblemId);
   const selectedProblem = options.find((item) => item.id === selectedProblemId) ?? options[0];
-  const canFetchDetails = import.meta.env.DEV || Boolean(import.meta.env.VITE_API_BASE_URL?.trim());
-  const problemId =
-    canFetchDetails && (local?.index === undefined || selectedProblem?.id !== options[0]?.id)
-      ? selectedProblem?.id
-      : undefined;
+  const problemId = selectedProblem?.id;
   const [attempt, setAttempt] = useState(0);
   const [response, setResponse] = useState<{
     problemId: number;
@@ -107,26 +85,7 @@ export function ClassAssignmentDetails({
   const loading = problemId !== undefined && !result;
   const error = result && "error" in result ? result.error : undefined;
   const details = result && "data" in result ? result.data : undefined;
-  const localProblem = local?.problem;
-  const problem = details
-    ? {
-        ...details,
-        timeLimit: `${details.timeLimitMs} ms`,
-        memoryLimit: `${details.memoryLimitMb} MB`,
-        deadline: details.dueAt,
-        resubmission: details.resubmitAllowed,
-        testCases: details.testcases,
-      }
-    : localProblem && {
-        ...localProblem,
-        timeLimit: localProblem.timeLimit ? `${localProblem.timeLimit}초` : "미설정",
-        memoryLimit: localProblem.memoryLimit ? `${localProblem.memoryLimit} MB` : "미설정",
-        testCases: localProblem.testCases.map((testCase, index) => ({
-          ...testCase,
-          no: index + 1,
-          isPublic: testCase.visibility === "public",
-        })),
-      };
+  const problem = details;
 
   return (
     <>
@@ -149,11 +108,6 @@ export function ClassAssignmentDetails({
                 문제 등록
               </Button>
             )}
-            {reviewPath && (
-              <Button variant="secondary" size="sm" onClick={() => navigate(reviewPath)}>
-                채점 검토
-              </Button>
-            )}
           </>
         }
       />
@@ -166,7 +120,7 @@ export function ClassAssignmentDetails({
           </dl>
         </Card>
       )}
-      {canFetchDetails && selectedProblem && options.length > 1 && (
+      {selectedProblem && options.length > 1 && (
         <Select
           label="문제 선택"
           value={String(selectedProblem.id)}
@@ -200,44 +154,22 @@ export function ClassAssignmentDetails({
               <TextBlock label="출력 형식" value={problem.outputFormat} />
             </dl>
           </Card>
-          {details?.demoInspectionPolicy && (
-            <Card title="검사 정책">
-              <dl className="m-0 grid gap-4 min-[1000px]:grid-cols-2">
-                <Fact
-                  label={details.demoInspectionPolicy.mode === "deny" ? "금지 목록" : "허용 목록"}
-                  value={(details.demoInspectionPolicy.mode === "deny"
-                    ? details.demoInspectionPolicy.deniedTags
-                    : details.demoInspectionPolicy.allowedTags
-                  ).join(", ") || "없음"}
-                />
-                <Fact label="필수 목록" value={details.demoInspectionPolicy.requiredTags.join(", ") || "없음"} />
-              </dl>
-            </Card>
-          )}
           <Card title="실행 조건 및 제출 정책">
             <dl className="m-0 grid grid-cols-3 gap-6">
-              <Fact label="시간 제한" value={problem.timeLimit} />
-              <Fact label="메모리 제한" value={problem.memoryLimit} />
-              <Fact label="제출 마감" value={formatDate(problem.deadline)} />
-              <Fact label="재제출" value={problem.resubmission ? "허용" : "허용 안 함"} />
-              {localProblem && (
-                <Fact label="화면 이탈 기록" value={localProblem.trackLeave ? "사용" : "사용 안 함"} />
-              )}
+              <Fact label="시간 제한" value={problem.timeLimitMs + " ms"} />
+              <Fact label="메모리 제한" value={problem.memoryLimitMb + " MB"} />
+              <Fact label="제출 마감" value={formatDate(problem.dueAt)} />
+              <Fact label="재제출" value={problem.resubmitAllowed ? "허용" : "허용 안 함"} />
               <Fact label="문제 상태" value={ASSIGNMENT_STATUS_LABEL[assignment.status]} />
-              {localProblem?.status === "DRAFT" ? (
-                <Fact label="공개 설정" value="초안 저장됨" />
-              ) : localProblem?.publishAt ? (
-                <Fact label="설정된 공개 일시" value={formatDate(localProblem.publishAt)} />
-              ) : null}
             </dl>
           </Card>
           <Card
             title="테스트케이스"
-            action={<Badge tone="info">{problem.testCases?.length ?? 0}개</Badge>}
+            action={<Badge tone="info">{problem.testcases.length}개</Badge>}
           >
-            {problem.testCases?.length ? (
+            {problem.testcases.length > 0 ? (
               <ul className="m-0 grid list-none gap-4 p-0">
-                {problem.testCases.map((testCase) => (
+                {problem.testcases.map((testCase) => (
                   <li key={testCase.no} className="rounded-xl border border-border p-5">
                     <div className="mb-3 flex items-center justify-between gap-3">
                       <strong className="text-base leading-6">케이스 {testCase.no}</strong>
@@ -266,9 +198,6 @@ export function ClassAssignmentDetails({
               <EmptyState title="등록된 테스트케이스가 없어요" />
             )}
           </Card>
-          {assignment.editKey && assignment.status !== "SCHEDULED" && (
-            <ClassAssignmentSubmissions key={assignment.editKey} assignment={assignment} />
-          )}
         </>
       ) : (
         <Card>

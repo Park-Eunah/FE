@@ -25,12 +25,10 @@ import {
   readEditableProblem,
   readProfessorDrafts,
 } from "./professorAssignments";
-import { readProfessorClasses } from "./professorClassData";
 import { InspectionPolicyEditor } from "./InspectionPolicyEditor";
 import { saveProblem, type TestCase } from "./savedProblems";
 import type { InspectionPolicy } from "../../api/inspectionPolicy";
 import { ApiError, errorMessage } from "../../api/client";
-import { DEMO_COURSE_IDS } from "../../mocks/professor";
 import { fetchMyCourses, type Course } from "../../api/professorCoursesApi";
 import { fetchCourseAssignments, type CourseAssignment } from "../../api/professorCourseAssignmentsApi";
 import {
@@ -122,10 +120,9 @@ function ProblemEditorForm({
   const original = entry?.problem;
   const editingAssignment = Boolean(original && original.status !== "DRAFT");
   const linkedCourseId = original ? original.classId : courseId;
-  const course = readProfessorClasses().find((item) => item.id === linkedCourseId);
   const returnPath =
-    !editingAssignment && course
-      ? `${ROUTES.professorClasses}?course=${encodeURIComponent(course.id)}&tab=assignments`
+    !editingAssignment && linkedCourseId
+      ? `${ROUTES.professorClasses}?course=${encodeURIComponent(linkedCourseId)}&tab=assignments`
       : ROUTES.professorProblems;
   const [title, setTitle] = useState(original?.title ?? "");
   const [description, setDescription] = useState(original?.description ?? "");
@@ -158,13 +155,8 @@ function ProblemEditorForm({
   const drafts = showDrafts ? readProfessorDrafts(courseId) : [];
   const [showErrors, setShowErrors] = useState(false);
   const registering = !editingAssignment && !problemKey;
-  const canSaveDemoPolicy = import.meta.env.DEV && !import.meta.env.VITE_API_BASE_URL?.trim();
   const [courses, setCourses] = useState<Course[]>([]);
-  const [targetCourse, setTargetCourse] = useState(() => {
-    if (!linkedCourseId) return "";
-    return [...DEMO_COURSE_IDS]
-      .find(([, id]) => id === linkedCourseId)?.[0].toString() ?? linkedCourseId;
-  });
+  const [targetCourse, setTargetCourse] = useState(linkedCourseId ?? "");
   const [targetAssignment, setTargetAssignment] = useState(assignmentId ?? "");
   const [assignments, setAssignments] = useState<CourseAssignment[]>([]);
   const [coursesError, setCoursesError] = useState("");
@@ -237,18 +229,11 @@ function ProblemEditorForm({
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      const problem = await registerProfessorProblem(
-        selectedAssignment.id,
-        pendingRegistration,
-        canSaveDemoPolicy ? inspectionPolicy : undefined,
-      );
+      const problem = await registerProfessorProblem(selectedAssignment.id, pendingRegistration);
       setPendingRegistration(undefined);
       toast("success", "문제를 등록했어요.");
-      const classId = canSaveDemoPolicy
-        ? (DEMO_COURSE_IDS.get(Number(targetCourse)) ?? targetCourse)
-        : targetCourse;
       const params = new URLSearchParams({
-        course: classId,
+        course: targetCourse,
         assignmentId: String(problem.assignmentId),
         problem: String(problem.id),
       });
@@ -292,10 +277,6 @@ function ProblemEditorForm({
   };
   const saveLocal = () => {
     if (saved) return;
-    if (linkedCourseId && !course) {
-      toast("error", "등록할 수업을 찾지 못했어요.");
-      return;
-    }
     if (!validateProblem()) {
       if (step !== 0) setStep(0);
       return;
@@ -304,7 +285,7 @@ function ProblemEditorForm({
       saveProblem(
         {
           sampleId: original?.sampleId,
-          classId: original ? original.classId : course?.id,
+          classId: linkedCourseId ?? undefined,
           title: title.trim(),
           description,
           inputFormat,
@@ -377,7 +358,7 @@ function ProblemEditorForm({
                 문제 목록으로 돌아가기
               </Button>
             )}
-            {!editingAssignment && course && (
+            {!editingAssignment && linkedCourseId && (
               <Button
                 variant="secondary"
                 icon={<ArrowLeft size={24} strokeWidth={1.75} />}
@@ -598,20 +579,11 @@ function ProblemEditorForm({
       )}
 
       {step === 2 && registering && (
-        <>
-          {canSaveDemoPolicy && (
-            <InspectionPolicyEditor
-              policy={inspectionPolicy}
-              onChange={setInspectionPolicy}
-              disabled={submitting}
-            />
-          )}
-          <Card title="제출 정책">
-            <PolicyRow title="재제출 허용" description="마감 전까지 여러 번 제출 가능">
-              <Toggle checked={resubmission} onChange={setResubmission} label="허용" />
-            </PolicyRow>
-          </Card>
-        </>
+        <Card title="제출 정책">
+          <PolicyRow title="재제출 허용" description="마감 전까지 여러 번 제출 가능">
+            <Toggle checked={resubmission} onChange={setResubmission} label="허용" />
+          </PolicyRow>
+        </Card>
       )}
       {step === 2 && !registering && (
         <>
@@ -686,7 +658,6 @@ function ProblemEditorForm({
                 <Button
                   variant="secondary"
                   onClick={() => {
-                    if (!draft.editKey) return;
                     const params = new URLSearchParams({ draft: draft.editKey });
                     if (courseId) params.set("course", courseId);
                     setShowDrafts(false);

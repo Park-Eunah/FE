@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
-import { ASSIGNMENTS, PROBLEM_DETAILS } from "../../mocks/professor";
-import { REVIEWS } from "../../mocks/professor";
-import { readProfessorClasses } from "./professorClassData";
-import type { Assignment } from "../../mocks/professor";
 import type { CourseAssignment } from "../../api/professorCourseAssignmentsApi";
-import { readSavedProblems, type SavedProblem } from "./savedProblems";
+import { readSavedProblems, type ProblemStatus, type SavedProblem } from "./savedProblems";
 
-export type { Assignment };
+export type Assignment = {
+  id: number;
+  classId?: string;
+  title: string;
+  deadline?: string;
+  submitted: number;
+  status: ProblemStatus;
+  publishAt?: string;
+};
 
 export const ASSIGNMENT_STATUS_LABEL = {
   SCHEDULED: "예약",
@@ -68,136 +72,37 @@ export function sortAssignments<T extends Pick<Assignment, "id" | "deadline" | "
   });
 }
 
+function savedProblemKey(problem: SavedProblem, index: number) {
+  return problem.sampleId === undefined ? "saved-" + index : "sample-" + problem.sampleId;
+}
+
 export function readEditableProblem(
   key: string,
-): { problem: SavedProblem; index?: number } | undefined {
+): { problem: SavedProblem; index: number } | undefined {
   const saved = readSavedProblems();
-  if (key.startsWith("saved-")) {
-    const index = saved.findIndex(
-      (problem, index) => !problem.sampleId && key === `saved-${index}`,
-    );
-    return index >= 0 ? { problem: saved[index], index } : undefined;
-  }
-  const sample = ASSIGNMENTS.find((item) => key === `sample-${item.id}`);
-  if (!sample) return undefined;
-  const index = saved.findIndex((problem) => problem.sampleId === sample.id);
-  if (index >= 0) return { problem: saved[index], index };
-
-  return {
-    problem: {
-      sampleId: sample.id,
-      classId: sample.classId,
-      title: sample.title,
-      ...PROBLEM_DETAILS[sample.id],
-      resubmission: true,
-      trackLeave: false,
-      status: sample.status,
-    },
-  };
+  const index = saved.findIndex((problem, index) => savedProblemKey(problem, index) === key);
+  return index >= 0 ? { problem: saved[index], index } : undefined;
 }
 
-function readAllProfessorAssignments(): Assignment[] {
-  const samples = ASSIGNMENTS.map((item) => {
-    const editKey = `sample-${item.id}`;
-    return {
-      ...item,
-      editKey,
-      deadline: PROBLEM_DETAILS[item.id].deadline,
-      flags: REVIEWS.filter((review) => review.assignmentKey === editKey).length,
-    };
-  });
-  try {
-    const classes = readProfessorClasses();
-    const saved = readSavedProblems();
-    const fromProblem = (problem: SavedProblem) => ({
-      classId: problem.classId,
-      title: problem.title,
-
-      deadline: problem.deadline,
-      status: problem.status,
-      publishAt: problem.publishAt,
-    });
-    const updatedSamples = samples.map((item) => {
-      const edited = saved.find((problem) => problem.sampleId === item.id);
-      if (!edited) return item;
-      const fields = fromProblem(edited);
-      return { ...item, ...fields };
-    });
-    const registered = saved.flatMap((problem, index): Assignment[] =>
-      problem.sampleId
-        ? []
-        : [
-            {
-              id: ASSIGNMENTS.length + index + 1,
-              editKey: `saved-${index}`,
-              ...fromProblem(problem),
-              submitted: 0,
-              total: classes.find((course) => course.id === problem.classId)?.count ?? 60,
-              flags: 0,
-            },
-          ],
-    );
-    return [...updatedSamples, ...registered];
-  } catch {
-    return samples;
-  }
-}
-
-export function readProfessorAssignments() {
-  return readAllProfessorAssignments().filter((item) => item.status !== "DRAFT");
-}
-
-export function mergeCourseAssignments(
-  courseId: string,
-  response: CourseAssignment[],
-  localAssignments: Assignment[],
-) {
-  let editedIds = new Set<number>();
-  const isDemoCourse = !import.meta.env.VITE_API_BASE_URL?.trim();
-  try {
-    if (isDemoCourse) {
-      editedIds = new Set(readSavedProblems().flatMap((item) => item.sampleId ?? []));
-    }
-  } catch {
-    // The API list is still usable when local demo edits cannot be read.
-  }
-  const rows = response.flatMap((record) => {
-    const editKey = `sample-${record.id}`;
-    const local = isDemoCourse
-      ? localAssignments.find((item) => item.editKey === editKey)
-      : undefined;
-    const edited = editedIds.has(record.id);
-    if (edited && local?.classId !== courseId) return [];
-
-    const assignment: Assignment = {
-      id: record.id,
-      classId: courseId,
-      editKey: local?.editKey,
-      title: edited ? (local?.title ?? record.title) : record.title,
-      deadline: edited ? (local?.deadline ?? record.dueAt) : record.dueAt,
-      status: local?.status ?? "PUBLISHED",
-      publishAt: local?.publishAt,
-      submitted: record.problems[0]?.submittedStudentCount ?? 0,
-      total: record.studentCount ?? 0,
-      flags: local?.flags ?? 0,
-    };
-    return [assignment];
-  });
-  if (!isDemoCourse) return rows;
-
-  const localOnly = localAssignments.filter(
-    (item) =>
-      item.classId === courseId &&
-      !rows.some((row) => row.editKey === item.editKey) &&
-      (item.editKey?.startsWith("saved-") || editedIds.has(item.id)),
-  );
-  return [...rows, ...localOnly];
+export function toProfessorAssignments(courseId: string, response: CourseAssignment[]): Assignment[] {
+  return response.map((record) => ({
+    id: record.id,
+    classId: courseId,
+    title: record.title,
+    deadline: record.dueAt,
+    status: "PUBLISHED",
+    submitted: record.problems[0]?.submittedStudentCount ?? 0,
+  }));
 }
 
 export function readProfessorDrafts(courseId: string | null) {
-  return readAllProfessorAssignments().filter(
-    (item) => item.status === "DRAFT" && (!courseId || item.classId === courseId),
-  );
+  try {
+    return readSavedProblems()
+      .map((problem, index) => ({ ...problem, editKey: savedProblemKey(problem, index) }))
+      .filter((problem) => problem.status === "DRAFT" && (!courseId || problem.classId === courseId));
+  } catch {
+    return [];
+  }
 }
 
 export function getAssignmentStatus(assignment: Assignment, now: number): AssignmentState {

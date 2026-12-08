@@ -1,8 +1,5 @@
 import { request } from "./client";
 import type { FieldError } from "./types";
-import type { InspectionPolicy } from "./inspectionPolicy";
-
-export const PROBLEM_REGISTRATION_PATH = /^\/api\/v1\/professor\/assignments\/(\d+)\/problems$/;
 
 export type RegisterProblemBody = {
   title: string;
@@ -22,14 +19,10 @@ type RegisteredProblem = {
   testcaseCount: number;
 };
 
-export function registerProfessorProblem(
-  assignmentId: number,
-  body: RegisterProblemBody,
-  demoInspectionPolicy?: InspectionPolicy,
-) {
+export function registerProfessorProblem(assignmentId: number, body: RegisterProblemBody) {
   return request<RegisteredProblem>(`/professor/assignments/${assignmentId}/problems`, {
     method: "POST",
-    body: JSON.stringify({ ...body, demoInspectionPolicy }),
+    body: JSON.stringify(body),
   });
 }
 

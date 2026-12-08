@@ -2,16 +2,14 @@ import { ASSIGNMENT_STATUS_LABEL } from "./professorAssignments";
 import { ROUTES } from "../../routes";
 import { ApiError, errorMessage } from "../../api/client";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Code2, Flag, Plus } from "lucide-react";
+import { ArrowLeft, Code2, Plus } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   ProfessorLayout,
   Badge,
-  Banner,
   Button,
   Card,
   ClassCodeBox,
-  ConfirmModal,
   DataTable,
   DateTimePicker,
   EmptyState,
@@ -22,7 +20,6 @@ import {
   Pagination,
   Select,
   Tabs,
-  Toggle,
   useToast,
 } from "../../components";
 import { ClassAssignmentDetails } from "./ClassAssignmentDetails";
@@ -30,23 +27,14 @@ import {
   ASSIGNMENT_SORT_OPTIONS,
   formatAssignmentDeadline,
   getAssignmentStatus,
-  mergeCourseAssignments,
-  readProfessorAssignments,
+  toProfessorAssignments,
   sortAssignments,
   useAssignmentClock,
   type AssignmentState,
 } from "./professorAssignments";
 import { usePagination } from "./usePagination";
-import {
-  getMockClassStudent,
-  readProfessorClasses,
-  saveProfessorClasses,
-  toProfessorClass,
-  toProfessorClasses,
-  type ClassInfo,
-} from "./professorClassData";
+import { toProfessorClass, type ClassInfo } from "./professorClassData";
 import { COURSE_SEMESTER_PATTERN, createProfessorCourse, fetchMyCourses } from "../../api/professorCoursesApi";
-import { DEMO_COURSE_IDS } from "../../mocks/professor";
 import {
   createProfessorAssignment,
   fetchCourseAssignments,
@@ -60,34 +48,23 @@ const STATUS_TONE = {
   SCHEDULED: "info",
   CLOSED: "neutral",
 } as const satisfies Record<AssignmentState, "success" | "info" | "neutral">;
-const useCourseApi = import.meta.env.DEV || Boolean(import.meta.env.VITE_API_BASE_URL?.trim());
-
-const randomPart = (length: number) =>
-  Math.random()
-    .toString(36)
-    .slice(2, 2 + length)
-    .toUpperCase();
 
 export function ProfessorClasses() {
   const navigate = useNavigate();
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [classes, setClasses] = useState<ClassInfo[]>(() =>
-    useCourseApi ? [] : readProfessorClasses(),
-  );
+  const [classes, setClasses] = useState<ClassInfo[]>([]);
   const [loadState, setLoadState] = useState<
     { status: "loading" | "ready" } | { status: "error"; message: string }
-  >({ status: useCourseApi ? "loading" : "ready" });
+  >({ status: "loading" });
   const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
-    if (!useCourseApi) return;
-
     const controller = new AbortController();
     void fetchMyCourses(controller.signal)
       .then((courses) => {
         if (controller.signal.aborted) return;
-        setClasses(toProfessorClasses(courses));
+        setClasses(courses.map(toProfessorClass));
         setLoadState({ status: "ready" });
       })
       .catch((error: unknown) => {
@@ -106,19 +83,13 @@ export function ProfessorClasses() {
   const [query, setQuery] = useState("");
   const [assignmentSort, setAssignmentSort] = useState(ASSIGNMENT_SORT_OPTIONS[0].value);
   const [showNew, setShowNew] = useState(false);
-  const [showReissue, setShowReissue] = useState(false);
   const [newName, setNewName] = useState("");
   const [newTerm, setNewTerm] = useState("");
   const [courseErrors, setCourseErrors] = useState<{ name?: string; semester?: string; form?: string }>({});
   const [creatingCourse, setCreatingCourse] = useState(false);
   const creatingCourseRef = useRef(false);
   const current = classes[selected];
-  const [allAssignments] = useState(readProfessorAssignments);
-  const numericCourseId = useCourseApi && current
-    ? (/^\d+$/.test(current.id)
-      ? Number(current.id)
-      : [...DEMO_COURSE_IDS].find(([, demoId]) => demoId === current.id)?.[0])
-    : undefined;
+  const numericCourseId = current ? Number(current.id) : undefined;
   const [assignmentAttempt, setAssignmentAttempt] = useState(0);
   const [showAssignmentCreation, setShowAssignmentCreation] = useState(false);
   const [assignmentTitle, setAssignmentTitle] = useState("");
@@ -157,25 +128,15 @@ export function ProfessorClasses() {
   const assignmentsLoading = numericCourseId !== undefined && !result;
   const assignmentsError = result && "error" in result ? result.error : undefined;
   const apiAssignments = result && "data" in result ? result.data : [];
-  const courseAssignments =
-    numericCourseId === undefined
-      ? allAssignments.filter((item) => item.classId === current?.id)
-      : current && result && "data" in result
-        ? mergeCourseAssignments(current.id, result.data, allAssignments)
-        : [];
+  const courseAssignments = current ? toProfessorAssignments(current.id, apiAssignments) : [];
   const now = useAssignmentClock(courseAssignments);
   const assignments = courseAssignments.map((item) => ({
     ...item,
     status: getAssignmentStatus(item, now),
   }));
-  const assignmentKey = searchParams.get("assignment");
   const detailAssignmentId = searchParams.get("assignmentId");
   const requestedProblemId = searchParams.get("problem");
-  const detailAssignment = assignments.find((item) =>
-    detailAssignmentId
-      ? String(item.id) === detailAssignmentId
-      : assignmentKey && item.editKey === assignmentKey,
-  );
+  const detailAssignment = assignments.find((item) => String(item.id) === detailAssignmentId);
 
   const createAssignment = async () => {
     if (numericCourseId === undefined || creatingAssignment) return;
@@ -207,29 +168,6 @@ export function ProfessorClasses() {
     }
   };
 
-  const updateClasses = (nextClasses: ClassInfo[]) => {
-    try {
-      saveProfessorClasses(nextClasses);
-    } catch {
-      toast("error", "수업을 저장하지 못했어요. 브라우저 저장 공간을 확인해주세요.");
-      return false;
-    }
-    setClasses(nextClasses);
-    return true;
-  };
-  const toggleOpen = () => {
-    if (current)
-      updateClasses(
-        classes.map((item, i) => (i === selected ? { ...item, open: !item.open } : item)),
-      );
-  };
-  const reissue = () => {
-    if (!current) return;
-    const code = `${current.code.slice(0, 2)}-${randomPart(4)}-${randomPart(2)}`;
-    if (updateClasses(classes.map((item, i) => (i === selected ? { ...item, code } : item))))
-      toast("success", "새 참여 코드를 발급했어요.");
-    setShowReissue(false);
-  };
   const closeNew = () => {
     setShowNew(false);
     setNewName("");
@@ -252,7 +190,7 @@ export function ProfessorClasses() {
     creatingCourseRef.current = true;
     setCreatingCourse(true);
     try {
-      const course = toProfessorClass(await createProfessorCourse({ name, semester }), []);
+      const course = toProfessorClass(await createProfessorCourse({ name, semester }));
       setClasses((previous) => [...previous.filter((item) => item.id !== course.id), course]);
       closeNew();
       setSearchParams({ course: course.id });
@@ -272,12 +210,6 @@ export function ProfessorClasses() {
     (item) =>
       item.title.toLowerCase().includes(keyword) || item.code.toLowerCase().includes(keyword),
   );
-  const students = current
-    ? Array.from({ length: current.count }, (_, index) => ({
-        no: index + 1,
-        ...getMockClassStudent(current.id, index),
-      }))
-    : [];
   const classPager = usePagination(filteredClasses, 5, keyword, true);
   const assignmentPager = usePagination(
     sortAssignments(assignments, assignmentSort),
@@ -285,24 +217,15 @@ export function ProfessorClasses() {
     JSON.stringify([current?.id, assignmentSort]),
     true,
   );
-  const studentPager = usePagination(students, 10, current?.id, true);
 
   return (
     <ProfessorLayout onSearch={setQuery} searchPlaceholder="수업 이름 또는 코드 검색">
-      {current && (assignmentKey || detailAssignmentId) && !assignmentsLoading && !assignmentsError ? (
+      {current && detailAssignmentId && !assignmentsLoading && !assignmentsError ? (
         <ClassAssignmentDetails
-          key={JSON.stringify([current.id, assignmentKey, detailAssignmentId, requestedProblemId])}
+          key={JSON.stringify([current.id, detailAssignmentId, requestedProblemId])}
           assignment={detailAssignment}
           initialProblemId={requestedProblemId ? Number(requestedProblemId) : undefined}
           problems={apiAssignments.find((item) => item.id === detailAssignment?.id)?.problems}
-          reviewPath={
-            detailAssignment?.editKey && detailAssignment.status === "PUBLISHED"
-              ? `${ROUTES.professorReview}?${new URLSearchParams({
-                  course: current.id,
-                  assignment: detailAssignment.editKey,
-                })}`
-              : undefined
-          }
           problemRegistrationPath={
             detailAssignment && apiAssignments.some((item) => item.id === detailAssignment.id)
               ? `${ROUTES.professorProblemNew}?${new URLSearchParams({
@@ -336,7 +259,7 @@ export function ProfessorClasses() {
               ) : (
                 <Button
                   icon={<Plus size={24} strokeWidth={1.75} />}
-                  disabled={!useCourseApi || loadState.status !== "ready"}
+                  disabled={loadState.status !== "ready"}
                   onClick={() => setShowNew(true)}
                 >
                   새 수업 만들기
@@ -406,15 +329,6 @@ export function ProfessorClasses() {
                       <span className="font-mono tracking-[.04em]">{item.code}</span>
                     ),
                   },
-                  {
-                    key: "open",
-                    header: "신규 참여",
-                    render: (item) => (
-                      <Badge tone={item.open ? "success" : "neutral"}>
-                        {item.open ? "열림" : "닫힘"}
-                      </Badge>
-                    ),
-                  },
                 ]}
               />
               {classPager.show && (
@@ -432,38 +346,16 @@ export function ProfessorClasses() {
                 icon={<Code2 size={24} strokeWidth={1.75} />}
                 title="수업 상세 정보"
                 subtitle={`${current.term} · ${current.count}명 참여 중`}
-                action={
-                  <Badge tone={current.open ? "info" : "neutral"} large>
-                    {current.open ? "참여 열림" : "참여 닫힘"}
-                  </Badge>
-                }
               >
-                <div className="grid grid-cols-[1fr_1fr] gap-8">
-                  <div>
-                    <p className="m-0 mb-3 text-[15px] leading-5 font-bold">학생 참여 코드</p>
-                    <ClassCodeBox
-                      code={current.code}
-                      onCopy={() => toast("success", "수업 코드를 복사했어요.")}
-                      onReissue={() => setShowReissue(true)}
-                    />
-                    <p className="m-0 mt-3.5 text-sm leading-5 text-fg-secondary">
-                      학생에게 이 코드를 전달해 수업에 참여하도록 안내하세요.
-                    </p>
-                  </div>
-                  <div className="grid content-start gap-5">
-                    <div className="[&>label]:flex-row-reverse">
-                      <Toggle checked={current.open} onChange={toggleOpen} label="신규 참여 허용" />
-                      <p className="m-0 mt-2 text-sm leading-5 text-fg-secondary">
-                        {current.open
-                          ? "새로운 학생은 코드로 참여할 수 있어요."
-                          : "현재 신규 학생의 참여가 닫혀 있어요."}
-                      </p>
-                    </div>
-                    <Banner type="warning" icon={<Flag size={24} strokeWidth={1.75} />}>
-                      재발급하면 이전 코드는 참여할 수 없어요. 이미 참여한 학생은 그대로 유지돼요.
-                    </Banner>
-                  </div>
-                </div>
+                <p className="m-0 mb-3 text-[15px] leading-5 font-bold">학생 참여 코드</p>
+                <ClassCodeBox
+                  code={current.code}
+                  onCopy={() => toast("success", "수업 코드를 복사했어요.")}
+                  showReissue={false}
+                />
+                <p className="m-0 mt-3.5 text-sm leading-5 text-fg-secondary">
+                  학생에게 이 코드를 전달해 수업에 참여하도록 안내하세요.
+                </p>
               </Card>
 
               <Tabs
@@ -537,17 +429,9 @@ export function ProfessorClasses() {
                           description="과제 등록 버튼으로 첫 과제를 만들어 보세요."
                         />
                       }
-                      onRowClick={(assignment) => {
-                          if (apiAssignments.some((item) => item.id === assignment.id)) {
-                            setSearchParams({ course: current.id, assignmentId: String(assignment.id) });
-                            return;
-                          }
-                          if (!assignment.editKey) return;
-                        const params = { course: current.id, assignment: assignment.editKey };
-                        if (assignment.status === "PUBLISHED")
-                          navigate(`${ROUTES.professorReview}?${new URLSearchParams(params)}`);
-                        else setSearchParams(params);
-                      }}
+                      onRowClick={(assignment) =>
+                        setSearchParams({ course: current.id, assignmentId: String(assignment.id) })
+                      }
                       columns={[
                         {
                           key: "title",
@@ -564,7 +448,7 @@ export function ProfessorClasses() {
                           header: "제출 수",
                           render: (item) => {
                             const api = apiAssignments.find((record) => record.id === item.id);
-                            if (!api) return `${item.submitted} / ${item.total}`;
+                            if (!api) return "집계 없음";
                             if (!api.problems.length) return "집계 없음";
                             return api.problems.map((problem) => (
                               <div key={problem.id}>
@@ -596,42 +480,8 @@ export function ProfessorClasses() {
                   )}
                 </Card>
               ) : (
-                <Card
-                  padding="table"
-                  title="수강생 목록"
-                  subtitle="현재 이 수업에 참여하고 있는 학생입니다."
-                  action={<Badge tone="info">총 {current.count}명</Badge>}
-                >
-                  <DataTable
-                    horizontalScroll
-                    keyboardNavigation
-                    rows={studentPager.items}
-                    rowKey={(student) => student.studentId}
-                    empty={
-                      <EmptyState
-                        title="등록된 수강생이 없어요"
-                        description="학생이 수업 코드로 참여하면 이곳에 표시돼요."
-                      />
-                    }
-                    columns={[
-                      { key: "no", header: "번호" },
-                      { key: "department", header: "학과" },
-                      { key: "studentId", header: "학번" },
-                      {
-                        key: "name",
-                        header: "이름",
-                        render: (student) => <strong className="text-fg">{student.name}</strong>,
-                      },
-                    ]}
-                  />
-                  {studentPager.show && (
-                    <Pagination
-                      page={studentPager.page}
-                      pageCount={studentPager.pageCount}
-                      onChange={studentPager.setPage}
-                      summary={studentPager.summary}
-                    />
-                  )}
+                <Card title="수강생 목록" action={<Badge tone="info">총 {current.count}명</Badge>}>
+                  <EmptyState title="수강생 명단을 제공하지 않아요" />
                 </Card>
               )}
             </>
@@ -690,17 +540,6 @@ export function ProfessorClasses() {
           {courseErrors.form && <ErrorMessage>{courseErrors.form}</ErrorMessage>}
         </form>
       </Modal>
-      <ConfirmModal
-        role="dialog"
-        open={showReissue}
-        title="수업 코드를 재발급할까요?"
-        description={
-          "재발급하면 이전 코드는 참여할 수 없어요.\n이미 참여한 학생은 그대로 유지돼요."
-        }
-        confirmLabel="코드 재발급"
-        onCancel={() => setShowReissue(false)}
-        onConfirm={reissue}
-      />
       <Modal
         open={showAssignmentCreation}
         title="과제 등록"

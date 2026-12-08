@@ -42,7 +42,7 @@ async function loadAssignments(signal: AbortSignal): Promise<CourseAssignmentRow
   const courses = await fetchMyCourses(signal);
   const lists = await Promise.all(
     courses.map(async (course) => {
-      const classId = toProfessorClass(course, []).id;
+      const classId = toProfessorClass(course).id;
       const assignments = await fetchCourseAssignments(course.id, signal);
       return assignments.map((source): CourseAssignmentRow => ({
         id: source.id,
@@ -51,8 +51,6 @@ async function loadAssignments(signal: AbortSignal): Promise<CourseAssignmentRow
         deadline: source.dueAt,
         status: "PUBLISHED",
         submitted: source.problems[0]?.submittedStudentCount ?? 0,
-        total: source.studentCount ?? 0,
-        flags: 0,
         source,
       }));
     }),

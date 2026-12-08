@@ -1,8 +1,6 @@
 import { request } from "./client";
-import type { InspectionPolicy } from "./inspectionPolicy";
 
 const PROBLEM_DETAILS_ENDPOINT = "/professor/problems";
-export const PROBLEM_DETAILS_PATH = new RegExp(`^/api/v1${PROBLEM_DETAILS_ENDPOINT}/(\\d+)$`);
 
 export type ProfessorProblemDetails = {
   id: number;
@@ -16,7 +14,6 @@ export type ProfessorProblemDetails = {
   memoryLimitMb: number;
   resubmitAllowed: boolean;
   dueAt: string;
-  demoInspectionPolicy?: InspectionPolicy;
   testcases: {
     no: number;
     input: string;
