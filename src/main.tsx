@@ -11,6 +11,7 @@ import { AdminHome } from "./pages/admin/AdminHome";
 import { AdminLogin, ContactAdmin, ForgotPassword, Login } from "./pages/auth";
 import { ComponentGallery } from "./pages/ComponentGallery";
 import {
+  GradingReview,
   ProblemEditor,
   ProfessorClasses,
   ProfessorGuide,
@@ -56,6 +57,7 @@ createRoot(document.getElementById("root")!).render(
         <Route path={ROUTES.professorClasses} element={<ProfessorClasses />} />
         <Route path={ROUTES.professorProblems} element={<ProfessorProblems />} />
         <Route path={ROUTES.professorProblemNew} element={<ProblemEditor />} />
+        <Route path={ROUTES.professorReview} element={<GradingReview />} />
         <Route path={ROUTES.professorGuide} element={<ProfessorGuide />} />
 
 
