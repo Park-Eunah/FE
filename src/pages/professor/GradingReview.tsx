@@ -199,6 +199,7 @@ export function GradingReview() {
   return (
     <GradingReviewView
       filters={filters}
+      problemKey={problemId}
       requestError={requestError}
       problem={problem}
       problemTitle={selectedProblem?.title}

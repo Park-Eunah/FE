@@ -1,5 +1,12 @@
-import type { ReactNode } from "react";
-import { Badge, Button, Card, EmptyState, FormField, MetaStats, PageHeader, ProfessorLayout, Select } from "../../components";
+import { useState, type ReactNode } from "react";
+import { Badge, Card, EmptyState, PageHeader, ProfessorLayout, Select } from "../../components";
+import { ReviewRoster, ReviewStudentPanels } from "./GradingReviewStudent";
+import type {
+  ReviewLoad,
+  ReviewScoreChange,
+  ReviewStudent,
+  ReviewStudentDetails,
+} from "./gradingReviewData";
 
 type ReviewTestcase = {
   no: number;
@@ -14,6 +21,7 @@ type ReviewProblem = {
   outputFormat: string;
   timeLimitMs: number;
   memoryLimitMb: number;
+  points?: number | null;
   testcases: ReviewTestcase[];
 };
 
@@ -68,7 +76,60 @@ type ReviewViewProps = {
   problemTitle?: string;
   problemStatus?: ReactNode;
   emptyTitle?: string;
+  problemKey?: number;
+  students?: ReviewLoad<ReviewStudent[]>;
+  studentDetails?: Partial<Record<number, ReviewStudentDetails>>;
+  onSelectStudent?: (id: number) => void;
+  onConfirmScore?: (change: ReviewScoreChange) => void;
+  onHoldReview?: (submissionId: number) => void;
+  savingScore?: boolean;
 };
+
+function ReviewWorkspace({
+  problem,
+  students,
+  studentDetails,
+  onSelectStudent,
+  onConfirmScore,
+  onHoldReview,
+  savingScore,
+}: Pick<
+  ReviewViewProps,
+  | "problem"
+  | "students"
+  | "studentDetails"
+  | "onSelectStudent"
+  | "onConfirmScore"
+  | "onHoldReview"
+  | "savingScore"
+>) {
+  const [selectedId, setSelectedId] = useState<number>();
+  const student = students?.status === "ready"
+    ? students.data.find(({ id }) => id === selectedId)
+    : undefined;
+
+  return (
+    <div className="grid min-w-0 gap-6">
+      <ReviewRoster
+        students={students}
+        selectedId={student?.id}
+        emptyMessage={problem ? "표시할 학생이 없어요." : "문제를 선택해 주세요."}
+        onSelect={(id) => {
+          if (id === selectedId) return;
+          setSelectedId(id);
+          onSelectStudent?.(id);
+        }}
+      />
+      <ReviewStudentPanels
+        key={student ? student.id + ":" + student.latestSubmissionId : "unselected"}
+        student={student}
+        details={student && studentDetails?.[student.id]}
+        points={problem?.points}
+        actions={{ confirm: onConfirmScore, hold: onHoldReview, saving: savingScore }}
+      />
+    </div>
+  );
+}
 
 export function GradingReviewView({
   filters,
@@ -76,16 +137,36 @@ export function GradingReviewView({
   problem,
   problemTitle,
   problemStatus,
-  emptyTitle = "수업·과제·문제 정보를 아직 조회할 수 없어요",
+  emptyTitle = "표시할 문제 정보가 없어요",
+  problemKey,
+  ...workspace
 }: ReviewViewProps) {
   return (
     <ProfessorLayout>
       <PageHeader responsive eyebrow="PROFESSOR · GRADING REVIEW" title="채점 검토" />
-      {filters}
+      {filters ?? (
+        <Card title="검토할 과제">
+          <div className="grid gap-4 min-[1000px]:grid-cols-3">
+            {["수업", "과제", "문제"].map((label) => (
+              <Select
+                key={label}
+                label={label}
+                value=""
+                options={[{ value: "", label: label + " 선택" }]}
+                disabled
+              />
+            ))}
+          </div>
+        </Card>
+      )}
       {requestError ?? (
         <div className="grid items-start gap-6 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="grid min-w-0 gap-6">
-            <Card title="문제 정보" subtitle={problemTitle}>
+            <Card
+              title="문제 정보"
+              subtitle={problemTitle}
+              action={<Badge tone="info">배점 {problem?.points == null ? "—" : problem.points + "점"}</Badge>}
+            >
               {problemStatus ?? (problem ? (
                 <dl className="m-0 grid gap-5">
                   {[
@@ -115,50 +196,7 @@ export function GradingReviewView({
               </Card>
             )}
           </div>
-          <div className="grid min-w-0 gap-6">
-            <Card title="학생 제출 답안">
-              <Select
-                label="학생 선택"
-                value=""
-                options={[{ value: "", label: "제출한 학생을 선택해 주세요" }]}
-                disabled
-              />
-              <EmptyState
-                title={
-                  problemTitle ? "학생별 제출 답안을 조회할 수 없어요" : "문제를 선택해 주세요"
-                }
-                description={
-                  problemTitle ? "교수용 학생 제출 조회 API 연결이 필요해요." : undefined
-                }
-              />
-            </Card>
-            <Card title="제출 활동">
-              <MetaStats
-                items={[
-                  { label: "제출 횟수", value: "—" },
-                  { label: "최종 제출 시간", value: "—" },
-                ]}
-              />
-              <div className="border-t border-border pt-4">
-                <h3 className="m-0 text-sm font-bold text-fg">화면 이탈 기록</h3>
-                <p className="mt-2 mb-0 text-sm text-fg-secondary">
-                  화면 이탈 기록을 아직 조회할 수 없어요.
-                </p>
-              </div>
-            </Card>
-            <Card title="점수 조정" subtitle="교수용 점수 조회와 저장 API 연결이 필요해요.">
-              <div className="grid gap-4">
-                <div className="grid gap-4 min-[1000px]:grid-cols-2">
-                  <FormField label="자동 채점 점수" type="number" disabled />
-                  <FormField label="조정 후 점수" type="number" min={0} max={100} disabled />
-                </div>
-                <FormField label="조정 사유" multiline disabled />
-                <div className="flex justify-end">
-                  <Button disabled>점수 확정</Button>
-                </div>
-              </div>
-            </Card>
-          </div>
+          <ReviewWorkspace key={problemKey} problem={problem} {...workspace} />
         </div>
       )}
     </ProfessorLayout>

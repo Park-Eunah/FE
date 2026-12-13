@@ -1,0 +1,381 @@
+import { useState } from "react";
+import {
+  Badge,
+  Banner,
+  Button,
+  Card,
+  CodeBlock,
+  ConfirmModal,
+  ErrorMessage,
+  FormField,
+  ListRow,
+  MetaStats,
+  Skeleton,
+  type Tone,
+} from "../../components";
+import type {
+  ReviewLoad,
+  ReviewScoreChange,
+  ReviewStatus,
+  ReviewStudent,
+  ReviewStudentDetails,
+  SuspicionCode,
+} from "./gradingReviewData";
+
+const STATUS: Record<ReviewStatus, { label: string; tone: Tone }> = {
+  PENDING: { label: "검토 대기", tone: "neutral" },
+  HELD: { label: "보류", tone: "amber" },
+  CONFIRMED: { label: "확정", tone: "success" },
+};
+
+const LABELS: Record<SuspicionCode, string> = {
+  NO_LOG: "과정 기록 이상",
+  BULK_INSERT: "대량 입력",
+  LOW_EDIT: "수정 부족",
+  TOO_FAST: "짧은 입력 시간",
+  AWAY: "화면 이탈",
+};
+
+const dateTime = new Intl.DateTimeFormat("ko-KR", {
+  dateStyle: "medium",
+  timeStyle: "medium",
+  timeZone: "Asia/Seoul",
+});
+
+function formatTime(value: string | null | undefined) {
+  if (!value) return "—";
+  const hasOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value);
+  const timestamp = Date.parse(hasOffset ? value : value + "+09:00");
+  return Number.isFinite(timestamp) ? dateTime.format(timestamp) : "—";
+}
+
+function formatDuration(ms: number) {
+  if (ms > 0 && ms < 1000) return "1초 미만";
+  const seconds = Math.floor(ms / 1000);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return [
+    hours > 0 && hours + "시간",
+    minutes > 0 && minutes + "분",
+    seconds % 60 + "초",
+  ].filter(Boolean).join(" ");
+}
+
+function formatValue(value: number | null | undefined, unit: string) {
+  return value == null ? "—" : value.toLocaleString("ko-KR") + unit;
+}
+
+function SectionMessage({
+  state,
+  empty,
+}: {
+  state?: ReviewLoad<unknown>;
+  empty: string;
+}) {
+  if (state?.status === "error") return <ErrorMessage>{state.message}</ErrorMessage>;
+  if (state?.status === "loading") {
+    return (
+      <div role="status" aria-label="불러오는 중" className="grid gap-3 py-3">
+        <Skeleton />
+        <Skeleton />
+      </div>
+    );
+  }
+  return <p className="m-0 text-sm leading-6 text-fg-secondary">{empty}</p>;
+}
+
+export function ReviewRoster({
+  students,
+  selectedId,
+  onSelect,
+  emptyMessage,
+}: {
+  students?: ReviewLoad<ReviewStudent[]>;
+  selectedId?: number;
+  onSelect: (id: number) => void;
+  emptyMessage: string;
+}) {
+  const rows = students?.status === "ready" ? students.data : [];
+  return (
+    <Card title="학생 선택" padding="table">
+      {rows.length === 0 ? (
+        <div className="px-[30px] pb-6">
+          <SectionMessage
+            state={students}
+            empty={students?.status === "ready" ? "표시할 학생이 없어요." : emptyMessage}
+          />
+        </div>
+      ) : (
+        rows.map((student) => {
+          const status = student.reviewStatus && STATUS[student.reviewStatus];
+          return (
+            <ListRow
+              key={student.id}
+              title={student.name}
+              subtitle={student.studentNo ?? undefined}
+              selected={student.id === selectedId}
+              onClick={() => onSelect(student.id)}
+              trailing={
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {student.latestSubmissionId === null ? (
+                    <Badge>미제출</Badge>
+                  ) : (
+                    <>
+                      <span className="text-sm">{formatValue(student.autoScore, "점")}</span>
+                      {status && <Badge tone={status.tone}>{status.label}</Badge>}
+                    </>
+                  )}
+                  {(student.suspicionCodes.length > 0 || student.tamperSuspected === true) && (
+                    <Badge tone="flag">의심 표시</Badge>
+                  )}
+                </div>
+              }
+            />
+          );
+        })
+      )}
+    </Card>
+  );
+}
+
+type ScoreActions = {
+  confirm?: (change: ReviewScoreChange) => void;
+  hold?: (submissionId: number) => void;
+  saving?: boolean;
+};
+
+function ScoreReview({
+  student,
+  currentScore,
+  points,
+  actions,
+}: {
+  student?: ReviewStudent;
+  currentScore?: number | null;
+  points?: number | null;
+  actions?: ScoreActions;
+}) {
+  const [input, setInput] = useState<string>();
+  const [reason, setReason] = useState("");
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const baseline = student?.autoScore;
+  const submissionId = student?.latestSubmissionId;
+  const raw = input ?? String(currentScore ?? baseline ?? "");
+  const score = raw.trim() ? Number(raw) : NaN;
+  const canEdit = submissionId != null && baseline != null && points != null;
+  const valid = canEdit && Number.isFinite(score) && score >= 0 && score <= points;
+  const changed = valid && score !== (currentScore ?? baseline);
+  const delta = valid && baseline != null ? score - baseline : null;
+  const rangeError = canEdit && input !== undefined && !valid
+    ? "0점부터 " + points + "점까지 입력해 주세요."
+    : undefined;
+  const reasonMissing = changed && !reason.trim();
+  const status = student?.reviewStatus && STATUS[student.reviewStatus];
+
+  return (
+    <Card
+      title="점수 조정"
+      action={status ? <Badge tone={status.tone}>{status.label}</Badge> : undefined}
+    >
+      <div className="grid gap-4">
+        {student?.latestSubmissionId === null && (
+          <p className="m-0 text-sm text-fg-secondary">미제출 학생은 조정할 점수가 없어요.</p>
+        )}
+        <div className="grid gap-4 min-[1000px]:grid-cols-2">
+          <FormField label="자동 채점 점수" value={formatValue(baseline, "점")} readOnly />
+          <FormField
+            label="조정 후 점수"
+            type="number"
+            min={0}
+            max={points ?? undefined}
+            step="any"
+            value={raw}
+            placeholder="—"
+            disabled={!canEdit || actions?.saving}
+            error={rangeError}
+            onChange={(event) => setInput(event.currentTarget.value)}
+          />
+        </div>
+        <p className="m-0 text-sm text-fg-secondary" aria-live="polite">
+          가감 점수 {delta == null ? "—" : (delta > 0 ? "+" : "") + formatValue(delta, "점")}
+        </p>
+        <FormField
+          label="점수 조정 사유"
+          multiline
+          value={reason}
+          disabled={!canEdit || actions?.saving}
+          onChange={(event) => setReason(event.currentTarget.value)}
+        />
+        <div className="flex flex-wrap justify-end gap-3">
+          <Button
+            variant="secondary"
+            disabled={submissionId == null || !actions?.hold || actions.saving}
+            onClick={() => submissionId != null && actions?.hold?.(submissionId)}
+          >
+            검토 보류
+          </Button>
+          <Button
+            disabled={!valid || reasonMissing || !actions?.confirm || actions.saving}
+            onClick={() => setConfirmOpen(true)}
+          >
+            점수 확정
+          </Button>
+        </div>
+      </div>
+      <ConfirmModal
+        open={confirmOpen}
+        title="점수를 확정할까요?"
+        description={student?.name + " 학생의 점수를 " + formatValue(score, "점") + "으로 확정합니다."}
+        confirmLabel="점수 확정"
+        loading={actions?.saving}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          if (!valid || reasonMissing || submissionId == null) return;
+          actions?.confirm?.({ submissionId, score, reason: reason.trim() });
+          setConfirmOpen(false);
+        }}
+      />
+    </Card>
+  );
+}
+
+export function ReviewStudentPanels({
+  student,
+  details,
+  points,
+  actions,
+}: {
+  student?: ReviewStudent;
+  details?: ReviewStudentDetails;
+  points?: number | null;
+  actions?: ScoreActions;
+}) {
+  const latestId = student?.latestSubmissionId;
+  const submission =
+    latestId != null && details?.submission?.status === "ready" &&
+    details.submission.data?.id === latestId ? details.submission.data : undefined;
+  const away = details?.away?.status === "ready" ? details.away.data : undefined;
+  const process =
+    latestId != null && details?.process?.status === "ready" &&
+    details.process.data?.submissionId === latestId ? details.process.data.data : undefined;
+  const activity = process?.activityLogged ? process.activity : null;
+  const missing = !student ? "검토할 학생을 선택해 주세요." : latestId === null
+    ? "아직 제출한 답안이 없어요."
+    : "표시할 제출 정보가 없어요.";
+  const processMessage = latestId == null ? missing : !process
+    ? "표시할 과정 기록이 없어요."
+    : !process.activityLogged
+      ? "과정 기록 수집이 꺼져 있어요."
+      : "제출 과정 기록이 누락되었어요.";
+
+  return (
+    <>
+      <Card title="학생 제출 답안" subtitle={student?.name}>
+        {submission ? (
+          <div className="grid gap-4">
+            <MetaStats
+              items={[
+                { label: "언어", value: submission.language ?? "—" },
+                { label: "자동 채점 결과", value: submission.result ?? "—" },
+              ]}
+            />
+            <div className="min-w-0 overflow-auto">
+              <CodeBlock code={submission.code} />
+            </div>
+            <h3 className="m-0 text-base font-bold text-fg">테스트케이스 결과</h3>
+            {submission.testcases.length > 0 ? (
+              <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+                {submission.testcases.map(({ no, passed }) => (
+                  <li key={no}>
+                    <Badge tone={passed === true ? "success" : passed === false ? "danger" : "neutral"}>
+                      {no}번 {passed === true ? "통과" : passed === false ? "실패" : "미채점"}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <SectionMessage empty="표시할 테스트케이스 결과가 없어요." />
+            )}
+          </div>
+        ) : (
+          <SectionMessage state={latestId == null ? undefined : details?.submission} empty={missing} />
+        )}
+      </Card>
+
+      <Card title="제출 활동">
+        <MetaStats
+          items={[
+            {
+              label: "제출 횟수",
+              value: formatValue(latestId === null ? 0 : details?.submissionCount, "회"),
+            },
+            { label: "최종 제출 시각", value: formatTime(submission?.submittedAt) },
+          ]}
+        />
+        <div className="grid gap-2 border-t border-border pt-4">
+          <h3 className="m-0 text-sm font-bold text-fg">총 화면 이탈 시간</h3>
+          <strong className="text-xl text-fg">
+            {away === undefined ? "—" : formatDuration(away?.awayMs ?? 0)}
+          </strong>
+          {(away?.openAwayCount ?? 0) > 0 && (
+            <p className="m-0 text-sm text-fg-secondary">복귀 기록이 없는 이탈이 포함되어 있어요.</p>
+          )}
+          {(details?.away?.status === "loading" || details?.away?.status === "error") && (
+            <SectionMessage state={details.away} empty="" />
+          )}
+        </div>
+      </Card>
+
+      <Card title="제출 과정 지표">
+        <dl className="m-0 grid grid-cols-2 gap-4">
+          {[
+            ["문제 열람 시각", formatTime(activity?.openedAt)],
+            ["입력 활동 시간", formatValue(activity?.activeMs, " ms")],
+            ["타이핑 글자 수", formatValue(activity?.insertedChars, "자")],
+            ["삭제 글자 수", formatValue(activity?.deletedChars, "자")],
+            ["최대 단일 입력", formatValue(activity?.maxInsertChars, "자")],
+            ["붙여넣기·끌어다 놓기 시도", formatValue(activity?.pasteAttempts, "회")],
+            ["붙여넣기 글자 수", formatValue(activity?.pastedChars, "자")],
+            ["제출 코드 길이", formatValue(activity?.finalCodeLength, "자")],
+          ].map(([label, value]) => (
+            <div key={label} className="min-w-0 rounded-lg bg-bg p-3">
+              <dt className="text-sm text-fg-secondary">{label}</dt>
+              <dd className="m-0 mt-1 break-words text-sm font-bold text-fg">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {!activity && (
+          <div className="mt-4">
+            <SectionMessage state={latestId == null ? undefined : details?.process} empty={processMessage} />
+          </div>
+        )}
+      </Card>
+
+      <Card title="의심 라벨 및 변조 의심">
+        <div className="grid gap-3">
+          {process?.suspicionLabels.map(({ code, detail }) => (
+            <div key={code} className="flex flex-wrap items-center gap-2">
+              <Badge tone="flag">{LABELS[code]}</Badge>
+              <p className="m-0 text-sm text-fg-secondary">{detail}</p>
+            </div>
+          ))}
+          {process?.tamperSuspected === true && (
+            <Banner type="warning" title="변조 의심">
+              pytest에서 반드시 실패해야 하는 테스트를 통과했어요.
+            </Banner>
+          )}
+          {!process?.suspicionLabels.length && process?.tamperSuspected !== true && (
+            <SectionMessage empty={process ? "표시할 의심 라벨이 없어요." : "표시할 정보가 없어요."} />
+          )}
+        </div>
+      </Card>
+
+      <ScoreReview
+        student={student}
+        currentScore={submission?.currentScore}
+        points={points}
+        actions={actions}
+      />
+    </>
+  );
+}
