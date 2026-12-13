@@ -4,7 +4,7 @@ import {
   Banner,
   Button,
   Card,
-  CodeBlock,
+  CodeEditor,
   ConfirmModal,
   ErrorMessage,
   FormField,
@@ -125,9 +125,10 @@ export function ReviewRoster({
                       {status && <Badge tone={status.tone}>{status.label}</Badge>}
                     </>
                   )}
-                  {(student.suspicionCodes.length > 0 || student.tamperSuspected === true) && (
-                    <Badge tone="flag">의심 표시</Badge>
-                  )}
+                  {student.suspicionCodes.map((code) => (
+                    <Badge key={code} tone="flag">{LABELS[code]}</Badge>
+                  ))}
+                  {student.tamperSuspected === true && <Badge tone="danger">변조 의심</Badge>}
                 </div>
               }
             />
@@ -279,8 +280,17 @@ export function ReviewStudentPanels({
                 { label: "자동 채점 결과", value: submission.result ?? "—" },
               ]}
             />
-            <div className="min-w-0 overflow-auto">
-              <CodeBlock code={submission.code} />
+            <div className="max-h-96 min-w-0 overflow-auto">
+              <CodeEditor
+                value={submission.code}
+                language={submission.language ?? "언어 미확인"}
+                highlightLanguage={/^python(?:$|[\s_.-]|\d)/i.test(submission.language?.trim() ?? "")
+                  ? "python"
+                  : undefined}
+                filename=""
+                minLines={1}
+                readOnly
+              />
             </div>
             <h3 className="m-0 text-base font-bold text-fg">테스트케이스 결과</h3>
             {submission.testcases.length > 0 ? (
@@ -330,7 +340,7 @@ export function ReviewStudentPanels({
         <dl className="m-0 grid grid-cols-2 gap-4">
           {[
             ["문제 열람 시각", formatTime(activity?.openedAt)],
-            ["입력 활동 시간", formatValue(activity?.activeMs, " ms")],
+            ["입력 활동 시간", activity ? formatDuration(activity.activeMs) : "—"],
             ["타이핑 글자 수", formatValue(activity?.insertedChars, "자")],
             ["삭제 글자 수", formatValue(activity?.deletedChars, "자")],
             ["최대 단일 입력", formatValue(activity?.maxInsertChars, "자")],
