@@ -1,9 +1,7 @@
 import { request } from "./client";
 import type { ApiVerdict, SubmissionApiStatus } from "./types";
 
-export type SubmissionSuspicionCode = "NO_LOG" | "BULK_INSERT" | "LOW_EDIT" | "TOO_FAST" | "AWAY";
-
-type SubmissionSuspicionLabel = { code: SubmissionSuspicionCode; detail: string };
+export type SubmissionSuspicionLabel = { code: string; detail: string };
 
 export type ProfessorSubmissionSummary = {
   studentId: number;

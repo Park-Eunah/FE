@@ -2,6 +2,7 @@ import type {
   ProfessorScoreAdjustment,
   ProfessorSubmissionDetail,
   ProfessorSubmissionSummary,
+  SubmissionSuspicionLabel,
 } from "../../api/professorSubmissionsApi";
 
 export type ReviewLoad<T> =
@@ -10,8 +11,6 @@ export type ReviewLoad<T> =
   | { status: "ready"; data: T };
 
 export type ReviewStatus = "PENDING" | "HELD" | "CONFIRMED";
-
-export type SuspicionCode = "NO_LOG" | "BULK_INSERT" | "LOW_EDIT" | "TOO_FAST" | "AWAY";
 
 export type ReviewStudent = {
   id: number;
@@ -35,7 +34,7 @@ type ReviewActivity = {
 export type ReviewProcess = {
   activityLogged: boolean;
   activity: ReviewActivity | null;
-  suspicionLabels: { code: SuspicionCode; detail: string }[];
+  suspicionLabels: SubmissionSuspicionLabel[];
   tamperSuspected: boolean | null;
 };
 

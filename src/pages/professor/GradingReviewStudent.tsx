@@ -23,7 +23,6 @@ import type {
   ReviewStatus,
   ReviewStudent,
   ReviewStudentDetails,
-  SuspicionCode,
 } from "./gradingReviewData";
 import { ReadOnlyCodeEditor } from "./ReadOnlyCodeEditor";
 
@@ -40,13 +39,18 @@ const JUDGE_STATUS = {
   FAILED: "채점 실패",
 };
 
-const LABELS: Record<SuspicionCode, string> = {
-  NO_LOG: "과정 기록 이상",
-  BULK_INSERT: "대량 입력",
-  LOW_EDIT: "수정 부족",
-  TOO_FAST: "짧은 입력 시간",
-  AWAY: "화면 이탈",
-};
+const SUSPICION_LABELS = new Map<string, string>([
+  ["NO_LOG", "과정 기록 이상"],
+  ["BULK_INSERT", "대량 입력"],
+  ["LOW_EDIT", "수정 부족"],
+  ["TOO_FAST", "짧은 입력 시간"],
+  ["AWAY", "화면 이탈"],
+]);
+
+function formatSuspicionLabel(code: unknown) {
+  const name = typeof code === "string" ? code.trim() : "";
+  return name ? SUSPICION_LABELS.get(name) ?? name : "알 수 없는 유형";
+}
 
 const dateTime = new Intl.DateTimeFormat("ko-KR", {
   dateStyle: "medium",
@@ -179,7 +183,7 @@ export function ReviewRoster({
                       </>
                     )}
                     {submission?.suspicionLabels.map(({ code }) => (
-                      <Badge key={code} tone="flag">{LABELS[code]}</Badge>
+                      <Badge key={code} tone="flag">{formatSuspicionLabel(code)}</Badge>
                     ))}
                     {submission?.tamperSuspected === true && <Badge tone="danger">변조 의심</Badge>}
                   </div>
@@ -520,7 +524,7 @@ export function ReviewStudentPanels({
         <div className="grid gap-3">
           {suspicionLabels.map(({ code, detail }) => (
             <div key={code} className="flex flex-wrap items-center gap-2">
-              <Badge tone="flag">{LABELS[code]}</Badge>
+              <Badge tone="flag">{formatSuspicionLabel(code)}</Badge>
               <p className="m-0 text-sm text-fg-secondary">{detail}</p>
             </div>
           ))}
