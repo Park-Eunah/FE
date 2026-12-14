@@ -137,7 +137,7 @@ export function ClassAssignmentDetails({
               <Fact
                 key={key}
                 label={label}
-                value={formatAssignmentPolicy(assignment.policies[key])}
+                value={formatAssignmentPolicy(problem?.[key] ?? assignment.policies[key])}
               />
             ))}
           </dl>
@@ -183,9 +183,10 @@ export function ClassAssignmentDetails({
               <Fact label="메모리 제한" value={problem.memoryLimitMb + " MB"} />
               <Fact label="제출 마감" value={formatDate(problem.dueAt)} />
               <Fact label="재제출" value={problem.resubmitAllowed ? "허용" : "허용 안 함"} />
+              <Fact label="채점 방식" value={problem.judgeMode === "PYTEST" ? "pytest" : "입출력 비교"} />
             </dl>
           </Card>
-          <ProfessorTestcases testcases={problem.testcases} />
+          <ProfessorTestcases problem={problem} />
         </>
       ) : (
         <Card>

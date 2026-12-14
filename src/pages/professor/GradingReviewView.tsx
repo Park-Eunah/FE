@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
-import { Badge, Card, EmptyState, PageHeader, ProfessorLayout, Select } from "../../components";
+import type { ProfessorProblemDetails } from "../../api/professorProblemDetailsApi";
+import { Badge, Card, CodeBlock, EmptyState, PageHeader, ProfessorLayout, Select } from "../../components";
 import { ReviewRoster, ReviewStudentPanels } from "./GradingReviewStudent";
+import { ASSIGNMENT_POLICY_OPTIONS, formatAssignmentPolicy } from "./professorAssignments";
 import type {
   ReviewLoad,
   ReviewScoreChange,
@@ -8,29 +10,15 @@ import type {
   ReviewStudentDetails,
 } from "./gradingReviewData";
 
-type ReviewTestcase = {
-  no: number;
-  input: string;
-  expectedOutput: string;
-  isPublic: boolean;
-};
-
-type ReviewProblem = {
-  description: string;
-  inputFormat: string;
-  outputFormat: string;
-  timeLimitMs: number;
-  memoryLimitMb: number;
-  points?: number | null;
-  dueAt?: string;
-  testcases: ReviewTestcase[];
-};
+type ReviewProblem = ProfessorProblemDetails & { points?: number | null };
 
 export function ProfessorTestcases({
-  testcases,
+  problem,
 }: {
-  testcases: ReviewTestcase[];
+  problem: Pick<ProfessorProblemDetails, "judgeMode" | "testcases" | "publicTestCode" | "hiddenTestCode">;
 }) {
+  const { testcases, publicTestCode, hiddenTestCode } = problem;
+  const pytest = problem.judgeMode === "PYTEST";
   return (
     <Card
       title="테스트케이스"
@@ -39,32 +27,51 @@ export function ProfessorTestcases({
       {testcases.length > 0 ? (
         <ul className="m-0 grid list-none gap-4 p-0">
           {testcases.map((testCase) => (
-            <li key={testCase.no} className="rounded-xl border border-border p-5">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <strong className="text-base leading-6">케이스 {testCase.no}</strong>
+            <li key={`${testCase.isPublic}:${testCase.no}`} className="rounded-xl border border-border p-5">
+              <div className="flex items-center justify-between gap-3">
+                <strong className="min-w-0 text-base leading-6 [overflow-wrap:anywhere]">
+                  {pytest && testCase.name ? testCase.name : `케이스 ${testCase.no}`}
+                </strong>
                 <Badge tone={testCase.isPublic ? "success" : "neutral"}>
                   {testCase.isPublic ? "공개" : "비공개"}
                 </Badge>
               </div>
-              <dl className="m-0 grid min-w-0 grid-cols-2 gap-4">
-                <div className="min-w-0">
-                  <dt className="text-sm leading-5 text-fg-secondary">입력값</dt>
-                  <dd className="m-0 mt-1.5 overflow-auto rounded-lg bg-bg p-3 font-mono text-[15px] leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">
-                    {testCase.input || "—"}
-                  </dd>
-                </div>
-                <div className="min-w-0">
-                  <dt className="text-sm leading-5 text-fg-secondary">기대 출력값</dt>
-                  <dd className="m-0 mt-1.5 overflow-auto rounded-lg bg-bg p-3 font-mono text-[15px] leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">
-                    {testCase.expectedOutput || "—"}
-                  </dd>
-                </div>
-              </dl>
+              {!pytest && (
+                <dl className="m-0 mt-3 grid min-w-0 grid-cols-2 gap-4">
+                  <div className="min-w-0">
+                    <dt className="text-sm leading-5 text-fg-secondary">입력값</dt>
+                    <dd className="m-0 mt-1.5 overflow-auto rounded-lg bg-bg p-3 font-mono text-[15px] leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                      {testCase.input || "—"}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-sm leading-5 text-fg-secondary">기대 출력값</dt>
+                    <dd className="m-0 mt-1.5 overflow-auto rounded-lg bg-bg p-3 font-mono text-[15px] leading-6 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                      {testCase.expectedOutput || "—"}
+                    </dd>
+                  </div>
+                </dl>
+              )}
             </li>
           ))}
         </ul>
       ) : (
         <EmptyState title="등록된 테스트케이스가 없어요" />
+      )}
+      {pytest && (publicTestCode != null || hiddenTestCode != null) && (
+        <div className="mt-4 grid gap-3">
+          {[
+            { label: "공개 테스트 코드", code: publicTestCode },
+            { label: "비공개 테스트 코드", code: hiddenTestCode },
+          ].map(({ label, code }) => code != null && (
+            <details key={label} className="min-w-0 rounded-lg border border-border p-3">
+              <summary className="cursor-pointer text-sm font-bold text-fg">{label}</summary>
+              <div className="mt-3 max-h-80 overflow-auto">
+                <CodeBlock code={code} />
+              </div>
+            </details>
+          ))}
+        </div>
       )}
     </Card>
   );
@@ -176,6 +183,11 @@ export function GradingReviewView({
                     ["출력 형식", problem.outputFormat],
                     ["시간 제한", problem.timeLimitMs + " ms"],
                     ["메모리 제한", problem.memoryLimitMb + " MB"],
+                    ["채점 방식", problem.judgeMode === "PYTEST" ? "pytest" : "입출력 비교"],
+                    ...ASSIGNMENT_POLICY_OPTIONS.map(({ key, label }) => [
+                      label,
+                      formatAssignmentPolicy(problem[key]),
+                    ]),
                   ].map(([label, value]) => (
                     <div key={label}>
                       <dt className="text-sm font-bold text-fg">{label}</dt>
@@ -190,7 +202,7 @@ export function GradingReviewView({
               ))}
             </Card>
             {problem ? (
-              <ProfessorTestcases testcases={problem.testcases} />
+              <ProfessorTestcases problem={problem} />
             ) : (
               <Card title="테스트케이스">
                 <EmptyState title="문제를 불러오면 테스트케이스를 확인할 수 있어요" />

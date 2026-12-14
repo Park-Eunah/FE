@@ -1,8 +1,10 @@
 import { request } from "./client";
+import type { AssignmentPolicies } from "./professorCourseAssignmentsApi";
+import type { ProblemJudgeMode } from "./types";
 
 const PROBLEM_DETAILS_ENDPOINT = "/professor/problems";
 
-export type ProfessorProblemDetails = {
+export type ProfessorProblemDetails = AssignmentPolicies & {
   id: number;
   assignmentId: number;
   courseId: number;
@@ -14,10 +16,14 @@ export type ProfessorProblemDetails = {
   memoryLimitMb: number;
   resubmitAllowed: boolean;
   dueAt: string;
+  judgeMode: ProblemJudgeMode;
+  publicTestCode: string | null;
+  hiddenTestCode: string | null;
   testcases: {
     no: number;
-    input: string;
-    expectedOutput: string;
+    name: string | null;
+    input: string | null;
+    expectedOutput: string | null;
     isPublic: boolean;
   }[];
 };
