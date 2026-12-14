@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ProfessorSubmissionDetail } from "../../api/professorSubmissionsApi";
 import {
   Badge,
   Banner,
@@ -156,19 +157,23 @@ type ScoreActions = {
 
 function ScoreReview({
   student,
+  autoScore,
   currentScore,
+  adjustments,
   points,
   actions,
 }: {
   student?: ReviewStudent;
+  autoScore?: number | null;
   currentScore?: number | null;
+  adjustments?: ProfessorSubmissionDetail["adjustments"];
   points?: number | null;
   actions?: ScoreActions;
 }) {
   const [input, setInput] = useState<string>();
   const [reason, setReason] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const baseline = student?.latestSubmission?.autoScore;
+  const baseline = autoScore;
   const submissionId = student?.latestSubmission?.submissionId;
   const raw = input ?? String(currentScore ?? baseline ?? "");
   const score = raw.trim() ? Number(raw) : NaN;
@@ -231,6 +236,26 @@ function ScoreReview({
             점수 확정
           </Button>
         </div>
+        {adjustments?.length ? (
+          <div className="grid gap-3 border-t border-border pt-4">
+            <h3 className="m-0 text-base font-bold text-fg">점수 조정 이력</h3>
+            <ol className="m-0 grid list-none gap-3 p-0">
+              {adjustments.map(({ beforeScore, afterScore, reason, adjustedAt }, index) => (
+                <li key={`${adjustedAt}-${index}`} className="rounded-lg bg-bg p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <strong className="text-fg">
+                      {formatValue(beforeScore, "점")} → {formatValue(afterScore, "점")}
+                    </strong>
+                    <span className="text-fg-secondary">{formatTime(adjustedAt)}</span>
+                  </div>
+                  <p className="m-0 mt-2 whitespace-pre-wrap break-words text-sm text-fg-secondary">
+                    {reason}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : null}
       </div>
       <ConfirmModal
         open={confirmOpen}
@@ -272,8 +297,14 @@ export function ReviewStudentPanels({
   const activity = process?.activityLogged ? process.activity : null;
   const suspicionLabels = process?.suspicionLabels ?? latest?.suspicionLabels ?? [];
   const tamperSuspected = process ? process.tamperSuspected : latest?.tamperSuspected;
-  const judgeResult = submission?.result ?? latest?.verdict ??
-    (latest ? JUDGE_STATUS[latest.status] : "—");
+  const judge = submission ?? latest;
+  const judgeResult = judge ? judge.verdict ?? JUDGE_STATUS[judge.status] : "—";
+  const passedCount = submission
+    ? submission.status === "DONE" && submission.testcases.length > 0
+      ? submission.testcases.filter(({ verdict }) => verdict === "AC").length
+      : null
+    : latest?.passedCount;
+  const testcaseCount = submission ? submission.testcases.length : latest?.totalCount;
   const missing = !student ? "검토할 학생을 선택해 주세요." : latest === null
     ? "아직 제출한 답안이 없어요."
     : "표시할 제출 코드가 없어요.";
@@ -289,11 +320,14 @@ export function ReviewStudentPanels({
         {(latest || submission) && (
           <MetaStats
             items={[
-              ...(submission ? [{ label: "언어", value: submission.language ?? "—" }] : []),
               { label: "자동 채점 결과", value: judgeResult },
-              ...(latest?.passedCount != null
-                ? [{ label: "테스트케이스 통과", value: `${latest.passedCount} / ${latest.totalCount}` }]
+              ...(passedCount != null
+                ? [{ label: "테스트케이스 통과", value: `${passedCount} / ${testcaseCount}` }]
                 : []),
+              ...(submission ? [
+                { label: "실행 시간", value: formatValue(submission.executionTimeMs, " ms") },
+                { label: "메모리", value: formatValue(submission.memoryKb, " KB") },
+              ] : []),
             ]}
           />
         )}
@@ -302,10 +336,8 @@ export function ReviewStudentPanels({
             <div className="max-h-96 min-w-0 overflow-auto">
               <CodeEditor
                 value={submission.code}
-                language={submission.language ?? "언어 미확인"}
-                highlightLanguage={/^python(?:$|[\s_.-]|\d)/i.test(submission.language?.trim() ?? "")
-                  ? "python"
-                  : undefined}
+                language="Python"
+                highlightLanguage="python"
                 filename=""
                 minLines={1}
                 readOnly
@@ -313,12 +345,36 @@ export function ReviewStudentPanels({
             </div>
             <h3 className="m-0 text-base font-bold text-fg">테스트케이스 결과</h3>
             {submission.testcases.length > 0 ? (
-              <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
-                {submission.testcases.map(({ no, passed }) => (
-                  <li key={no}>
-                    <Badge tone={passed === true ? "success" : passed === false ? "danger" : "neutral"}>
-                      {no}번 {passed === true ? "통과" : passed === false ? "실패" : "미채점"}
-                    </Badge>
+              <ul className="m-0 grid list-none gap-2 p-0">
+                {submission.testcases.map((testcase) => (
+                  <li key={testcase.no}>
+                    <details className="rounded-lg border border-border px-3 py-2">
+                      <summary className="cursor-pointer text-sm text-fg">
+                        <span className="ml-1 mr-2 font-bold">{testcase.no}번</span>
+                        <Badge tone={testcase.verdict === "AC" ? "success" : "danger"}>
+                          {testcase.verdict === "AC" ? "통과" : `실패 (${testcase.verdict})`}
+                        </Badge>
+                        <span className="ml-2 text-fg-secondary">
+                          {testcase.isPublic ? "공개" : "비공개"} · {formatValue(testcase.timeMs, " ms")}
+                        </span>
+                      </summary>
+                      <dl className="m-0 mt-3 grid gap-3">
+                        {[
+                          ["입력", testcase.input],
+                          ["기대 출력", testcase.expectedOutput],
+                          ["실제 출력", testcase.actualOutput],
+                        ].map(([label, value]) => (
+                          <div key={label} className="min-w-0 rounded-lg bg-bg p-3">
+                            <dt className="text-sm font-bold text-fg">{label}</dt>
+                            <dd className="m-0 mt-1">
+                              <pre className="m-0 overflow-auto whitespace-pre-wrap break-words text-sm text-fg-secondary">
+                                {value}
+                              </pre>
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </details>
                   </li>
                 ))}
               </ul>
@@ -342,6 +398,7 @@ export function ReviewStudentPanels({
               label: "최종 제출 시각",
               value: formatTime(submission?.submittedAt ?? latest?.submittedAt),
             },
+            ...(submission ? [{ label: "채점 완료 시각", value: formatTime(submission.judgedAt) }] : []),
           ]}
         />
         <div className="grid gap-2 border-t border-border pt-4">
@@ -407,7 +464,9 @@ export function ReviewStudentPanels({
 
       <ScoreReview
         student={student}
-        currentScore={submission?.currentScore ?? latest?.finalScore}
+        autoScore={submission ? submission.autoScore : latest?.autoScore}
+        currentScore={submission ? submission.finalScore : latest?.finalScore}
+        adjustments={submission?.adjustments}
         points={points}
         actions={actions}
       />

@@ -23,6 +23,38 @@ export type ProfessorSubmissionSummary = {
   } | null;
 };
 
+export type ProfessorSubmissionDetail = {
+  id: number;
+  problemId: number;
+  studentId: number;
+  studentName: string;
+  studentNo: string | null;
+  status: SubmissionApiStatus;
+  verdict: ApiVerdict | null;
+  code: string;
+  submittedAt: string;
+  judgedAt: string | null;
+  executionTimeMs: number | null;
+  memoryKb: number | null;
+  testcases: {
+    no: number;
+    isPublic: boolean;
+    verdict: string;
+    timeMs: number;
+    input: string;
+    expectedOutput: string;
+    actualOutput: string;
+  }[];
+  autoScore: number | null;
+  finalScore: number | null;
+  adjustments: {
+    beforeScore: number;
+    afterScore: number;
+    reason: string;
+    adjustedAt: string;
+  }[];
+};
+
 export type ProfessorSubmissionActivity = {
   submissionId: number;
   problemId: number;
@@ -55,6 +87,23 @@ export async function fetchProfessorSubmissions(problemId: number, signal: Abort
   );
   if (!Array.isArray(items)) throw new Error("제출 검토 목록을 불러오지 못했어요.");
   return items;
+}
+
+export async function fetchProfessorSubmissionDetail(submissionId: number, signal: AbortSignal) {
+  const submission = await request<ProfessorSubmissionDetail | null>(
+    `/professor/submissions/${submissionId}`,
+    { signal },
+  );
+  if (
+    submission !== null &&
+    (submission?.id !== submissionId ||
+      typeof submission.code !== "string" ||
+      !Array.isArray(submission.testcases) ||
+      !Array.isArray(submission.adjustments))
+  ) {
+    throw new Error("제출 상세를 불러오지 못했어요.");
+  }
+  return submission;
 }
 
 export async function fetchProfessorSubmissionActivity(submissionId: number, signal: AbortSignal) {

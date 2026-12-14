@@ -3,6 +3,7 @@ import { errorMessage } from "../../api/client";
 import {
   fetchProfessorAwaySummary,
   fetchProfessorSubmissionActivity,
+  fetchProfessorSubmissionDetail,
   fetchProfessorSubmissions,
 } from "../../api/professorSubmissionsApi";
 import type { ReviewLoad, ReviewStudent, ReviewStudentDetails } from "./gradingReviewData";
@@ -10,6 +11,12 @@ import type { ReviewLoad, ReviewStudent, ReviewStudentDetails } from "./gradingR
 export function useGradingReviewProcess(problemId: number | undefined) {
   const [roster, setRoster] = useState<{ problemId: number; result: ReviewLoad<ReviewStudent[]> }>();
   const [selection, setSelection] = useState<{ problemId: number; studentId: number }>();
+  const [submission, setSubmission] = useState<{
+    problemId: number;
+    studentId: number;
+    submissionId: number;
+    result: NonNullable<ReviewStudentDetails["submission"]>;
+  }>();
   const [process, setProcess] = useState<{
     problemId: number;
     studentId: number;
@@ -57,6 +64,26 @@ export function useGradingReviewProcess(problemId: number | undefined) {
     if (problemId === undefined || studentId === undefined || submissionId == null) return;
     const controller = new AbortController();
     const selected = { problemId, studentId, submissionId };
+    void fetchProfessorSubmissionDetail(submissionId, controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        if (data && (data.problemId !== problemId || data.studentId !== studentId)) {
+          throw new Error("선택한 학생의 제출 상세를 확인할 수 없어요.");
+        }
+        setSubmission({ ...selected, result: { status: "ready", data } });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        const message = errorMessage(error, "제출 상세를 불러오지 못했어요.");
+        setSubmission({ ...selected, result: { status: "error", message } });
+      });
+    return () => controller.abort();
+  }, [problemId, studentId, submissionId]);
+
+  useEffect(() => {
+    if (problemId === undefined || studentId === undefined || submissionId == null) return;
+    const controller = new AbortController();
+    const selected = { problemId, studentId, submissionId };
     void fetchProfessorSubmissionActivity(submissionId, controller.signal)
       .then((activity) => {
         if (controller.signal.aborted) return;
@@ -97,9 +124,12 @@ export function useGradingReviewProcess(problemId: number | undefined) {
       away: matchesAway ? away.result : { status: "loading" },
     };
     if (submissionId != null) {
-      const matches = process?.problemId === problemId &&
+      const matchesSubmission = submission?.problemId === problemId &&
+        submission?.studentId === studentId && submission.submissionId === submissionId;
+      const matchesProcess = process?.problemId === problemId &&
         process?.studentId === studentId && process.submissionId === submissionId;
-      details.process = matches ? process.result : { status: "loading" };
+      details.submission = matchesSubmission ? submission.result : { status: "loading" };
+      details.process = matchesProcess ? process.result : { status: "loading" };
     }
     studentDetails[studentId] = details;
   }
@@ -109,6 +139,7 @@ export function useGradingReviewProcess(problemId: number | undefined) {
     studentDetails,
     onSelectStudent: (id: number) => {
       if (problemId === undefined || id === studentId) return;
+      setSubmission(undefined);
       setProcess(undefined);
       setAway(undefined);
       setSelection({ problemId, studentId: id });
