@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, errorMessage } from "../../api/client";
 import { parseAssignmentDueAt } from "../../api/professorCourseAssignmentsApi";
 import type { ProfessorSubmissionDetail } from "../../api/professorSubmissionsApi";
@@ -106,47 +107,87 @@ export function ReviewRoster({
   onSelect: (id: number) => void;
   emptyMessage: string;
 }) {
+  const [query, setQuery] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
   const rows = students?.status === "ready" ? students.data : [];
+  const search = query.trim().toLocaleLowerCase("ko-KR");
+  const matches = search
+    ? rows.filter(
+        ({ name, studentNo }) => name.toLocaleLowerCase("ko-KR").includes(search) ||
+          studentNo?.toLocaleLowerCase("ko-KR").includes(search),
+      )
+    : rows;
+
   return (
     <Card title="학생 선택" padding="table">
-      {rows.length === 0 ? (
+      {rows.length > 0 && (
+        <div className="border-b border-border px-[30px] pb-4">
+          <FormField
+            label="학생 이름 또는 학번 검색"
+            hideLabel
+            type="search"
+            placeholder="이름 또는 학번 검색"
+            icon={<Search size={24} strokeWidth={1.75} aria-hidden />}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.currentTarget.value);
+              if (listRef.current) listRef.current.scrollTop = 0;
+            }}
+          />
+        </div>
+      )}
+      {rows.length === 0 && (
         <div className="px-[30px] pb-6">
           <SectionMessage
             state={students}
             empty={students?.status === "ready" ? "표시할 학생이 없어요." : emptyMessage}
           />
         </div>
-      ) : (
-        rows.map((student) => {
-          const status = student.reviewStatus && STATUS[student.reviewStatus];
-          const submission = student.latestSubmission;
-          return (
-            <ListRow
-              key={student.id}
-              title={student.name}
-              subtitle={student.studentNo ?? undefined}
-              selected={student.id === selectedId}
-              onClick={() => onSelect(student.id)}
-              trailing={
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  {submission === null ? (
-                    <Badge>미제출</Badge>
-                  ) : (
-                    <>
-                      <span className="text-sm">{formatTime(submission.submittedAt)}</span>
-                      <span className="text-sm">{formatValue(submission.autoScore, "점")}</span>
-                      {status && <Badge tone={status.tone}>{status.label}</Badge>}
-                    </>
-                  )}
-                  {submission?.suspicionLabels.map(({ code }) => (
-                    <Badge key={code} tone="flag">{LABELS[code]}</Badge>
-                  ))}
-                  {submission?.tamperSuspected === true && <Badge tone="danger">변조 의심</Badge>}
-                </div>
-              }
-            />
-          );
-        })
+      )}
+      {rows.length > 0 && matches.length === 0 && (
+        <p role="status" className="m-0 px-[30px] py-4 text-sm text-fg-secondary">
+          검색 결과가 없어요.
+        </p>
+      )}
+      {matches.length > 0 && (
+        <div
+          ref={listRef}
+          role="region"
+          aria-label="학생 목록"
+          className="max-h-80 overflow-y-auto overscroll-contain [&>div[role=button]]:py-3"
+        >
+          {matches.map((student) => {
+            const status = student.reviewStatus && STATUS[student.reviewStatus];
+            const submission = student.latestSubmission;
+            return (
+              <ListRow
+                key={student.id}
+                title={student.name}
+                subtitle={student.studentNo ?? undefined}
+                selected={student.id === selectedId}
+                keyboardNavigation
+                onClick={() => onSelect(student.id)}
+                trailing={
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {submission === null ? (
+                      <Badge>미제출</Badge>
+                    ) : (
+                      <>
+                        <span className="text-sm">{formatTime(submission.submittedAt)}</span>
+                        <span className="text-sm">{formatValue(submission.autoScore, "점")}</span>
+                        {status && <Badge tone={status.tone}>{status.label}</Badge>}
+                      </>
+                    )}
+                    {submission?.suspicionLabels.map(({ code }) => (
+                      <Badge key={code} tone="flag">{LABELS[code]}</Badge>
+                    ))}
+                    {submission?.tamperSuspected === true && <Badge tone="danger">변조 의심</Badge>}
+                  </div>
+                }
+              />
+            );
+          })}
+        </div>
       )}
     </Card>
   );
