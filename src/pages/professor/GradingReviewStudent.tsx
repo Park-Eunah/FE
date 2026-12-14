@@ -8,7 +8,6 @@ import {
   Banner,
   Button,
   Card,
-  CodeEditor,
   ConfirmModal,
   ErrorMessage,
   FormField,
@@ -26,6 +25,7 @@ import type {
   ReviewStudentDetails,
   SuspicionCode,
 } from "./gradingReviewData";
+import { ReadOnlyCodeEditor } from "./ReadOnlyCodeEditor";
 
 const STATUS: Record<ReviewStatus, { label: string; tone: Tone }> = {
   PENDING: { label: "검토 대기", tone: "neutral" },
@@ -418,16 +418,7 @@ export function ReviewStudentPanels({
         )}
         {submission ? (
           <div className="mt-4 grid gap-4">
-            <div className="max-h-96 min-w-0 overflow-auto">
-              <CodeEditor
-                value={submission.code}
-                language="Python"
-                highlightLanguage="python"
-                filename=""
-                minLines={1}
-                readOnly
-              />
-            </div>
+            <ReadOnlyCodeEditor value={submission.code} language="Python" />
             <h3 className="m-0 text-base font-bold text-fg">테스트케이스 결과</h3>
             {submission.testcases.length > 0 ? (
               <ul className="m-0 grid list-none gap-2 p-0">
