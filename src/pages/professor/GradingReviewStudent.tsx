@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { ApiError, errorMessage } from "../../api/client";
+import { parseAssignmentDueAt } from "../../api/professorCourseAssignmentsApi";
 import type { ProfessorSubmissionDetail } from "../../api/professorSubmissionsApi";
 import {
   Badge,
@@ -12,6 +14,7 @@ import {
   ListRow,
   MetaStats,
   Skeleton,
+  useToast,
   type Tone,
 } from "../../components";
 import type {
@@ -150,7 +153,7 @@ export function ReviewRoster({
 }
 
 type ScoreActions = {
-  confirm?: (change: ReviewScoreChange) => void;
+  adjust?: (change: ReviewScoreChange) => Promise<void>;
   hold?: (submissionId: number) => void;
   saving?: boolean;
 };
@@ -160,32 +163,69 @@ function ScoreReview({
   autoScore,
   currentScore,
   adjustments,
-  points,
+  submissionStatus,
+  dueAt,
   actions,
 }: {
   student?: ReviewStudent;
   autoScore?: number | null;
   currentScore?: number | null;
   adjustments?: ProfessorSubmissionDetail["adjustments"];
-  points?: number | null;
+  submissionStatus?: ProfessorSubmissionDetail["status"];
+  dueAt?: string;
   actions?: ScoreActions;
 }) {
   const [input, setInput] = useState<string>();
   const [reason, setReason] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<{ score?: string; reason?: string }>({});
+  const [now, setNow] = useState(Date.now);
+  const toast = useToast();
+  const deadline = dueAt ? parseAssignmentDueAt(dueAt) : NaN;
   const baseline = autoScore;
   const submissionId = student?.latestSubmission?.submissionId;
   const raw = input ?? String(currentScore ?? baseline ?? "");
-  const score = raw.trim() ? Number(raw) : NaN;
-  const canEdit = submissionId != null && baseline != null && points != null;
-  const valid = canEdit && Number.isFinite(score) && score >= 0 && score <= points;
-  const changed = valid && score !== (currentScore ?? baseline);
-  const delta = valid && baseline != null ? score - baseline : null;
-  const rangeError = canEdit && input !== undefined && !valid
-    ? "0점부터 " + points + "점까지 입력해 주세요."
+  const score = Number(raw.trim());
+  const canEdit = submissionId != null && baseline != null && submissionStatus === "DONE" &&
+    now > deadline && !!actions?.adjust;
+  const validScore = /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw.trim()) && score <= 100;
+  const trimmedReason = reason.trim();
+  const canSave = canEdit && validScore && trimmedReason.length > 0 && trimmedReason.length <= 500 &&
+    !actions?.saving;
+  const delta = validScore && baseline != null ? Math.round((score - baseline) * 100) / 100 : null;
+  const rangeError = input !== undefined && !validScore
+    ? "0점부터 100점까지 소수 둘째 자리 이내로 입력해 주세요."
     : undefined;
-  const reasonMissing = changed && !reason.trim();
   const status = student?.reviewStatus && STATUS[student.reviewStatus];
+  const unavailable = submissionId == null ? undefined : !submissionStatus || !Number.isFinite(deadline)
+    ? "제출 상세와 마감 시각을 확인한 뒤 점수를 조정할 수 있어요."
+    : now <= deadline ? "과제 마감 후에 점수를 조정할 수 있어요."
+    : submissionStatus !== "DONE" ? "채점이 완료된 제출만 점수를 조정할 수 있어요." : undefined;
+
+  useEffect(() => {
+    if (!Number.isFinite(deadline) || now > deadline) return;
+    const delay = Math.min(Math.max(deadline - Date.now() + 1, 1), 2_147_483_647);
+    const timer = window.setTimeout(() => setNow(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [deadline, now]);
+
+  async function saveAdjustment() {
+    if (!canSave || Date.now() <= deadline || submissionId == null || !actions?.adjust) return;
+    setConfirmOpen(false);
+    setFieldErrors({});
+    try {
+      await actions.adjust({ submissionId, score, reason: trimmedReason });
+      setInput(undefined);
+      setReason("");
+      toast("success", "조정 점수를 저장했어요.");
+    } catch (error) {
+      const errors = error instanceof ApiError ? error.errors : null;
+      const scoreError = errors?.find(({ field }) => field === "score")?.reason;
+      const reasonError = errors?.find(({ field }) => field === "reason")?.reason;
+      if (scoreError || reasonError) setFieldErrors({ score: scoreError, reason: reasonError });
+      else toast("error", errorMessage(error, "조정 점수를 저장하지 못했어요."));
+    }
+  }
 
   return (
     <Card
@@ -196,19 +236,20 @@ function ScoreReview({
         {student?.latestSubmission === null && (
           <p className="m-0 text-sm text-fg-secondary">미제출 학생은 조정할 점수가 없어요.</p>
         )}
+        {unavailable && <p className="m-0 text-sm text-fg-secondary">{unavailable}</p>}
         <div className="grid gap-4 min-[1000px]:grid-cols-2">
           <FormField label="자동 채점 점수" value={formatValue(baseline, "점")} readOnly />
           <FormField
             label="조정 후 점수"
-            type="number"
-            min={0}
-            max={points ?? undefined}
-            step="any"
+            inputMode="decimal"
             value={raw}
             placeholder="—"
             disabled={!canEdit || actions?.saving}
-            error={rangeError}
-            onChange={(event) => setInput(event.currentTarget.value)}
+            error={fieldErrors.score ?? rangeError}
+            onChange={(event) => {
+              setInput(event.currentTarget.value);
+              setFieldErrors((current) => ({ ...current, score: undefined }));
+            }}
           />
         </div>
         <p className="m-0 text-sm text-fg-secondary" aria-live="polite">
@@ -217,9 +258,14 @@ function ScoreReview({
         <FormField
           label="점수 조정 사유"
           multiline
+          maxLength={500}
           value={reason}
+          error={fieldErrors.reason}
           disabled={!canEdit || actions?.saving}
-          onChange={(event) => setReason(event.currentTarget.value)}
+          onChange={(event) => {
+            setReason(event.currentTarget.value);
+            setFieldErrors((current) => ({ ...current, reason: undefined }));
+          }}
         />
         <div className="flex flex-wrap justify-end gap-3">
           <Button
@@ -230,10 +276,11 @@ function ScoreReview({
             검토 보류
           </Button>
           <Button
-            disabled={!valid || reasonMissing || !actions?.confirm || actions.saving}
+            disabled={!canSave}
+            loading={actions?.saving}
             onClick={() => setConfirmOpen(true)}
           >
-            점수 확정
+            조정 점수 저장
           </Button>
         </div>
         {adjustments?.length ? (
@@ -259,16 +306,13 @@ function ScoreReview({
       </div>
       <ConfirmModal
         open={confirmOpen}
-        title="점수를 확정할까요?"
-        description={student?.name + " 학생의 점수를 " + formatValue(score, "점") + "으로 확정합니다."}
-        confirmLabel="점수 확정"
+        role="dialog"
+        title="조정 점수를 저장할까요?"
+        description={`${student?.name ?? ""} 학생의 조정 점수 ${formatValue(score, "점")}을 저장합니다.`}
+        confirmLabel="저장"
         loading={actions?.saving}
         onCancel={() => setConfirmOpen(false)}
-        onConfirm={() => {
-          if (!valid || reasonMissing || submissionId == null) return;
-          actions?.confirm?.({ submissionId, score, reason: reason.trim() });
-          setConfirmOpen(false);
-        }}
+        onConfirm={() => void saveAdjustment()}
       />
     </Card>
   );
@@ -277,12 +321,12 @@ function ScoreReview({
 export function ReviewStudentPanels({
   student,
   details,
-  points,
+  dueAt,
   actions,
 }: {
   student?: ReviewStudent;
   details?: ReviewStudentDetails;
-  points?: number | null;
+  dueAt?: string;
   actions?: ScoreActions;
 }) {
   const latest = student?.latestSubmission;
@@ -467,7 +511,8 @@ export function ReviewStudentPanels({
         autoScore={submission ? submission.autoScore : latest?.autoScore}
         currentScore={submission ? submission.finalScore : latest?.finalScore}
         adjustments={submission?.adjustments}
-        points={points}
+        submissionStatus={submission?.status}
+        dueAt={dueAt}
         actions={actions}
       />
     </>

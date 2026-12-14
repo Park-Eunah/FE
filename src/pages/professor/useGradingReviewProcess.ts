@@ -1,14 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "../../api/client";
 import {
+  adjustProfessorSubmissionScore,
   fetchProfessorAwaySummary,
   fetchProfessorSubmissionActivity,
   fetchProfessorSubmissionDetail,
   fetchProfessorSubmissions,
 } from "../../api/professorSubmissionsApi";
-import type { ReviewLoad, ReviewStudent, ReviewStudentDetails } from "./gradingReviewData";
+import { useToast } from "../../components";
+import type { ReviewLoad, ReviewScoreChange, ReviewStudent, ReviewStudentDetails } from "./gradingReviewData";
 
 export function useGradingReviewProcess(problemId: number | undefined) {
+  const toast = useToast();
+  const saving = useRef(false);
+  const [savingScore, setSavingScore] = useState(false);
+  const [detailRefresh, setDetailRefresh] = useState<{ submissionId: number; version: number }>();
   const [roster, setRoster] = useState<{ problemId: number; result: ReviewLoad<ReviewStudent[]> }>();
   const [selection, setSelection] = useState<{ problemId: number; studentId: number }>();
   const [submission, setSubmission] = useState<{
@@ -36,6 +42,7 @@ export function useGradingReviewProcess(problemId: number | undefined) {
     : undefined;
   const studentId = student?.id;
   const submissionId = student?.latestSubmission?.submissionId;
+  const refreshVersion = detailRefresh?.submissionId === submissionId ? detailRefresh?.version : undefined;
 
   useEffect(() => {
     if (problemId === undefined) return;
@@ -75,10 +82,18 @@ export function useGradingReviewProcess(problemId: number | undefined) {
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         const message = errorMessage(error, "제출 상세를 불러오지 못했어요.");
-        setSubmission({ ...selected, result: { status: "error", message } });
+        if (refreshVersion !== undefined) {
+          toast("error", "점수는 저장했지만 조정 이력을 새로 불러오지 못했어요.");
+        }
+        setSubmission((current) =>
+          refreshVersion !== undefined && current?.submissionId === submissionId &&
+            current.result.status === "ready" && current.result.data
+            ? current
+            : { ...selected, result: { status: "error", message } },
+        );
       });
     return () => controller.abort();
-  }, [problemId, studentId, submissionId]);
+  }, [problemId, studentId, submissionId, refreshVersion, toast]);
 
   useEffect(() => {
     if (problemId === undefined || studentId === undefined || submissionId == null) return;
@@ -117,6 +132,41 @@ export function useGradingReviewProcess(problemId: number | undefined) {
     return () => controller.abort();
   }, [problemId, studentId]);
 
+  async function onAdjustScore({ submissionId: targetId, score, reason }: ReviewScoreChange) {
+    if (saving.current || targetId !== submissionId || studentId === undefined) {
+      throw new Error("현재 선택한 제출을 다시 확인해 주세요.");
+    }
+    saving.current = true;
+    setSavingScore(true);
+
+    try {
+      const { autoScore, finalScore } = await adjustProfessorSubmissionScore(targetId, { score, reason });
+      setRoster((current) => {
+        if (!current || current.problemId !== problemId || current.result.status !== "ready") {
+          return current;
+        }
+        const data = current.result.data.map((row) =>
+          row.id === studentId && row.latestSubmission?.submissionId === targetId
+            ? { ...row, latestSubmission: { ...row.latestSubmission, autoScore, finalScore } }
+            : row,
+        );
+        return { ...current, result: { status: "ready", data } };
+      });
+      setSubmission((current) => {
+        if (current?.submissionId !== targetId || current.result.status !== "ready" ||
+            !current.result.data) return current;
+        return {
+          ...current,
+          result: { status: "ready", data: { ...current.result.data, autoScore, finalScore } },
+        };
+      });
+      setDetailRefresh((current) => ({ submissionId: targetId, version: (current?.version ?? 0) + 1 }));
+    } finally {
+      saving.current = false;
+      setSavingScore(false);
+    }
+  }
+
   const studentDetails: Partial<Record<number, ReviewStudentDetails>> = {};
   if (studentId !== undefined) {
     const matchesAway = away?.problemId === problemId && away?.studentId === studentId;
@@ -137,9 +187,12 @@ export function useGradingReviewProcess(problemId: number | undefined) {
   return {
     students,
     studentDetails,
+    onAdjustScore,
+    savingScore,
     onSelectStudent: (id: number) => {
       if (problemId === undefined || id === studentId) return;
       setSubmission(undefined);
+      setDetailRefresh(undefined);
       setProcess(undefined);
       setAway(undefined);
       setSelection({ problemId, studentId: id });

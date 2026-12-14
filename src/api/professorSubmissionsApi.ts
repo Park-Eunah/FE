@@ -80,6 +80,23 @@ type ProfessorAwaySummary = {
   openAwayCount: number;
 };
 
+export type ProfessorScoreAdjustment = { score: number; reason: string };
+
+export async function adjustProfessorSubmissionScore(
+  submissionId: number,
+  change: ProfessorScoreAdjustment,
+) {
+  const result = await request<{ submissionId: number; autoScore: number; finalScore: number }>(
+    `/professor/submissions/${submissionId}/score`,
+    { method: "PATCH", body: JSON.stringify(change) },
+  );
+  if (result?.submissionId !== submissionId || !Number.isFinite(result.finalScore) ||
+      !Number.isFinite(result.autoScore)) {
+    throw new Error("저장된 점수를 확인할 수 없어요. 제출 상세를 다시 확인해 주세요.");
+  }
+  return result;
+}
+
 export async function fetchProfessorSubmissions(problemId: number, signal: AbortSignal) {
   const items = await request<ProfessorSubmissionSummary[]>(
     `/professor/problems/${problemId}/submissions`,

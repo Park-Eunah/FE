@@ -22,6 +22,7 @@ type ReviewProblem = {
   timeLimitMs: number;
   memoryLimitMb: number;
   points?: number | null;
+  dueAt?: string;
   testcases: ReviewTestcase[];
 };
 
@@ -80,7 +81,7 @@ type ReviewViewProps = {
   students?: ReviewLoad<ReviewStudent[]>;
   studentDetails?: Partial<Record<number, ReviewStudentDetails>>;
   onSelectStudent?: (id: number) => void;
-  onConfirmScore?: (change: ReviewScoreChange) => void;
+  onAdjustScore?: (change: ReviewScoreChange) => Promise<void>;
   onHoldReview?: (submissionId: number) => void;
   savingScore?: boolean;
 };
@@ -90,7 +91,7 @@ function ReviewWorkspace({
   students,
   studentDetails,
   onSelectStudent,
-  onConfirmScore,
+  onAdjustScore,
   onHoldReview,
   savingScore,
 }: Pick<
@@ -99,7 +100,7 @@ function ReviewWorkspace({
   | "students"
   | "studentDetails"
   | "onSelectStudent"
-  | "onConfirmScore"
+  | "onAdjustScore"
   | "onHoldReview"
   | "savingScore"
 >) {
@@ -124,8 +125,8 @@ function ReviewWorkspace({
         key={student ? `${student.id}:${student.latestSubmission?.submissionId}` : "unselected"}
         student={student}
         details={student && studentDetails?.[student.id]}
-        points={problem?.points}
-        actions={{ confirm: onConfirmScore, hold: onHoldReview, saving: savingScore }}
+        dueAt={problem?.dueAt}
+        actions={{ adjust: onAdjustScore, hold: onHoldReview, saving: savingScore }}
       />
     </div>
   );

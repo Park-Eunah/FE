@@ -1,4 +1,5 @@
 import type {
+  ProfessorScoreAdjustment,
   ProfessorSubmissionDetail,
   ProfessorSubmissionSummary,
 } from "../../api/professorSubmissionsApi";
@@ -47,4 +48,4 @@ export type ReviewStudentDetails = {
   process?: ReviewLoad<{ submissionId: number; data: ReviewProcess } | null>;
 };
 
-export type ReviewScoreChange = { submissionId: number; score: number; reason: string };
+export type ReviewScoreChange = ProfessorScoreAdjustment & { submissionId: number };
