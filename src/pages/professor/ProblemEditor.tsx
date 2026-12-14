@@ -29,10 +29,11 @@ import {
   validateProblemRegistration,
   type RegisterProblemBody,
 } from "../../api/professorProblemRegistrationApi";
+import type { ProblemJudgeMode } from "../../api/types";
 
 const STEPS = [
   { title: "문제 입력", description: "문제와 실행 조건", icon: BookOpen },
-  { title: "테스트케이스 설정", description: "입력과 출력 예제", icon: FlaskConical },
+  { title: "테스트케이스 설정", description: "입출력 케이스 또는 pytest 코드", icon: FlaskConical },
   { title: "정책 설정", description: "재제출 여부", icon: ShieldCheck },
 ];
 const STEP_DESCRIPTION = [
@@ -40,6 +41,10 @@ const STEP_DESCRIPTION = [
   "채점에 사용할 테스트케이스를 등록하세요.",
   "문제의 재제출 여부를 설정하세요.",
 ];
+
+function testConfigurationField(field: string) {
+  return field.startsWith("testcases") || field === "publicTestCode" || field === "hiddenTestCode";
+}
 
 export function ProblemEditor() {
   const [searchParams] = useSearchParams();
@@ -95,6 +100,9 @@ function ProblemEditorForm({
   const [memoryLimit, setMemoryLimit] = useState(String(resourceDefaults.memoryMb));
   const [resubmission, setResubmission] = useState(true);
   const [step, setStep] = useState(0);
+  const [judgeMode, setJudgeMode] = useState<ProblemJudgeMode>("STDIO");
+  const [publicTestCode, setPublicTestCode] = useState("");
+  const [hiddenTestCode, setHiddenTestCode] = useState("");
   const [testCases, setTestCases] = useState<TestCase[]>([]);
   const [nextCaseId, setNextCaseId] = useState(1);
   const [showErrors, setShowErrors] = useState(false);
@@ -172,16 +180,22 @@ function ProblemEditorForm({
       timeLimitMs: Math.round(Number(timeLimit) * 1000),
       memoryLimitMb: Number(memoryLimit),
       resubmitAllowed: resubmission,
-      testcases: testCases.map(({ input, expectedOutput, visibility }) => ({
-        input,
-        expectedOutput,
-        isPublic: visibility === "public",
-      })),
+      ...(judgeMode === "PYTEST" ? {
+        judgeMode,
+        publicTestCode: publicTestCode.trim() ? publicTestCode : null,
+        hiddenTestCode: hiddenTestCode.trim() ? hiddenTestCode : null,
+      } : {
+        testcases: testCases.map(({ input, expectedOutput, visibility }) => ({
+          input,
+          expectedOutput,
+          isPublic: visibility === "public",
+        })),
+      }),
     };
     const [error] = validateProblemRegistration(body);
     if (error) {
       setRegistrationError(error.reason);
-      setStep(error.field.startsWith("testcases") ? 1 : 0);
+      setStep(testConfigurationField(error.field) ? 1 : 0);
       return;
     }
     setPendingRegistration(body);
@@ -202,8 +216,12 @@ function ProblemEditorForm({
       });
       navigate(`${ROUTES.professorClasses}?${params}`, { replace: true });
     } catch (error) {
-      const details = error instanceof ApiError ? error.errors?.map((item) => item.reason) : [];
-      setRegistrationError(details?.length ? details.join(" ") : errorMessage(error));
+      const fields = error instanceof ApiError ? error.errors : null;
+      setRegistrationError(
+        fields?.length ? fields.map(({ reason }) => reason).join(" ") : errorMessage(error),
+      );
+      if (fields?.some(({ field }) => testConfigurationField(field))) setStep(1);
+      else if (fields?.some(({ field }) => field === "judgeMode")) setStep(0);
       setPendingRegistration(undefined);
     } finally {
       submittingRef.current = false;
@@ -244,7 +262,9 @@ function ProblemEditorForm({
         responsive
         eyebrow={course?.name ?? "PROFESSOR"}
         title="새 문제 만들기"
-        description={STEP_DESCRIPTION[step]}
+        description={step === 1 && judgeMode === "PYTEST"
+          ? "채점에 사용할 pytest 테스트 코드를 입력하세요."
+          : STEP_DESCRIPTION[step]}
         actions={
           <Button
             variant="secondary"
@@ -317,18 +337,22 @@ function ProblemEditorForm({
                 error={descriptionError}
                 onChange={(e) => setDescription(e.target.value)}
               />
-              <div className="grid grid-cols-2 gap-5">
+              <div className="grid gap-5 min-[1000px]:grid-cols-2">
                 <FormField
                   label="입력 형식"
                   multiline
-                  placeholder="입력값의 형식을 설명하세요."
+                  placeholder={judgeMode === "PYTEST"
+                    ? "구현할 함수의 인자를 설명하세요."
+                    : "입력값의 형식을 설명하세요."}
                   value={inputFormat}
                   onChange={(e) => setInputFormat(e.target.value)}
                 />
                 <FormField
                   label="출력 형식"
                   multiline
-                  placeholder="출력값의 형식을 설명하세요."
+                  placeholder={judgeMode === "PYTEST"
+                    ? "구현할 함수의 반환값을 설명하세요."
+                    : "출력값의 형식을 설명하세요."}
                   value={outputFormat}
                   onChange={(e) => setOutputFormat(e.target.value)}
                 />
@@ -337,6 +361,18 @@ function ProblemEditorForm({
           </Card>
           <Card title="실행 조건">
             <div className="grid gap-5">
+              <Select
+                label="채점 방식"
+                value={judgeMode}
+                options={[
+                  { value: "STDIO", label: "입출력 비교 (STDIO)" },
+                  { value: "PYTEST", label: "pytest (PYTEST)" },
+                ]}
+                onChange={(value) => {
+                  setJudgeMode(value === "PYTEST" ? "PYTEST" : "STDIO");
+                  setRegistrationError("");
+                }}
+              />
               <div className="flex items-center justify-between gap-4 rounded-[14px] border border-border bg-th-bg px-6 py-[18px]">
                 <div>
                   <strong className="block text-base leading-6">채점 언어</strong>
@@ -407,7 +443,35 @@ function ProblemEditorForm({
         </>
       )}
 
-      {step === 1 && (
+      {step === 1 && judgeMode === "PYTEST" && (
+        <Card
+          title="pytest 테스트 코드"
+          subtitle="공개·비공개 파일에 최상위 test_ 함수를 하나 이상 작성하세요."
+        >
+          <p className="m-0 mb-4 text-sm text-fg-secondary">
+            학생 함수는 <code>from solution import ...</code>로 가져오세요. 클래스 테스트와{" "}
+            <code>parametrize</code>는 지원하지 않아요.
+          </p>
+          <div className="grid gap-5 [&_textarea]:font-mono">
+            <FormField
+              label="공개 테스트 코드"
+              multiline
+              spellCheck={false}
+              value={publicTestCode}
+              onChange={(event) => setPublicTestCode(event.currentTarget.value)}
+            />
+            <FormField
+              label="비공개 테스트 코드"
+              multiline
+              spellCheck={false}
+              value={hiddenTestCode}
+              onChange={(event) => setHiddenTestCode(event.currentTarget.value)}
+            />
+          </div>
+        </Card>
+      )}
+
+      {step === 1 && judgeMode === "STDIO" && (
         <Card
           title="등록된 테스트케이스"
           subtitle="채점에 사용할 입력과 기대 출력을 등록하세요."

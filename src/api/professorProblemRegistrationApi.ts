@@ -1,5 +1,7 @@
 import { request } from "./client";
-import type { FieldError } from "./types";
+import type { FieldError, ProblemJudgeMode } from "./types";
+
+type StdioTestcase = { input: string; expectedOutput: string; isPublic: boolean };
 
 export type RegisterProblemBody = {
   title: string;
@@ -9,14 +11,27 @@ export type RegisterProblemBody = {
   timeLimitMs: number;
   memoryLimitMb: number;
   resubmitAllowed: boolean;
-  testcases: { input: string; expectedOutput: string; isPublic: boolean }[];
-};
+} & (
+  | {
+      judgeMode?: "STDIO";
+      testcases: StdioTestcase[];
+      publicTestCode?: null;
+      hiddenTestCode?: null;
+    }
+  | {
+      judgeMode: "PYTEST";
+      testcases?: [];
+      publicTestCode?: string | null;
+      hiddenTestCode?: string | null;
+    }
+);
 
 type RegisteredProblem = {
   id: number;
   assignmentId: number;
   title: string;
   testcaseCount: number;
+  judgeMode: ProblemJudgeMode;
 };
 
 export function registerProfessorProblem(assignmentId: number, body: RegisterProblemBody) {
@@ -56,10 +71,40 @@ export function validateProblemRegistration(value: unknown): FieldError[] {
   if (typeof body.resubmitAllowed !== "boolean") {
     add("resubmitAllowed", body.resubmitAllowed, "재제출 허용 여부를 선택해주세요.");
   }
-  if (!Array.isArray(body.testcases) || body.testcases.length === 0) {
+
+  const { judgeMode, publicTestCode, hiddenTestCode, testcases } = body;
+  if (judgeMode !== undefined && judgeMode !== "STDIO" && judgeMode !== "PYTEST") {
+    add("judgeMode", judgeMode, "채점 방식을 선택해주세요.");
+    return errors;
+  }
+
+  if (judgeMode === "PYTEST") {
+    if (testcases !== undefined && (!Array.isArray(testcases) || testcases.length !== 0)) {
+      add("testcases", testcases, "pytest 문제는 입출력 테스트케이스를 보낼 수 없어요.");
+    }
+    if (publicTestCode != null && typeof publicTestCode !== "string") {
+      add("publicTestCode", publicTestCode, "공개 테스트 코드를 입력해주세요.");
+    }
+    if (hiddenTestCode != null && typeof hiddenTestCode !== "string") {
+      add("hiddenTestCode", hiddenTestCode, "비공개 테스트 코드를 입력해주세요.");
+    }
+    if (!(typeof publicTestCode === "string" && publicTestCode.trim()) &&
+        !(typeof hiddenTestCode === "string" && hiddenTestCode.trim())) {
+      add("publicTestCode", publicTestCode, "공개 또는 비공개 테스트 코드를 한 개 이상 입력해주세요.");
+    }
+    return errors;
+  }
+
+  if (publicTestCode != null) {
+    add("publicTestCode", publicTestCode, "입출력 비교 문제는 pytest 코드를 보낼 수 없어요.");
+  }
+  if (hiddenTestCode != null) {
+    add("hiddenTestCode", hiddenTestCode, "입출력 비교 문제는 pytest 코드를 보낼 수 없어요.");
+  }
+  if (!Array.isArray(testcases) || testcases.length === 0) {
     add("testcases", body.testcases, "테스트케이스를 한 개 이상 추가해주세요.");
   } else {
-    body.testcases.forEach((testcase, index) => {
+    testcases.forEach((testcase, index) => {
       for (const [field, type] of [
         ["input", "string"],
         ["expectedOutput", "string"],
