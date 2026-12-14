@@ -42,6 +42,12 @@ export type ProfessorSubmissionActivity = {
   tamperSuspected: boolean | null;
 };
 
+type ProfessorAwaySummary = {
+  studentId: number;
+  awayMs: number;
+  openAwayCount: number;
+};
+
 export async function fetchProfessorSubmissions(problemId: number, signal: AbortSignal) {
   const items = await request<ProfessorSubmissionSummary[]>(
     `/professor/problems/${problemId}/submissions`,
@@ -61,4 +67,23 @@ export async function fetchProfessorSubmissionActivity(submissionId: number, sig
     throw new Error("제출 과정 기록을 불러오지 못했어요.");
   }
   return activity;
+}
+
+export async function fetchProfessorAwaySummary(
+  problemId: number,
+  studentId: number,
+  signal: AbortSignal,
+) {
+  const query = new URLSearchParams({ studentId: String(studentId) });
+  const items = await request<ProfessorAwaySummary[]>(
+    `/professor/problems/${problemId}/away-events?${query}`,
+    { signal },
+  );
+  const invalidResponse = "선택한 학생의 화면 이탈 기록을 불러오지 못했어요.";
+  if (!Array.isArray(items)) throw new Error(invalidResponse);
+  if (items.length === 0) return null;
+
+  const summary = items.find((item) => item?.studentId === studentId);
+  if (!summary) throw new Error(invalidResponse);
+  return summary;
 }

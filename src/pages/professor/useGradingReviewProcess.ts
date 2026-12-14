@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { errorMessage } from "../../api/client";
 import {
+  fetchProfessorAwaySummary,
   fetchProfessorSubmissionActivity,
   fetchProfessorSubmissions,
 } from "../../api/professorSubmissionsApi";
@@ -14,6 +15,11 @@ export function useGradingReviewProcess(problemId: number | undefined) {
     studentId: number;
     submissionId: number;
     result: NonNullable<ReviewStudentDetails["process"]>;
+  }>();
+  const [away, setAway] = useState<{
+    problemId: number;
+    studentId: number;
+    result: NonNullable<ReviewStudentDetails["away"]>;
   }>();
   const students: ReviewLoad<ReviewStudent[]> | undefined = problemId === undefined
     ? undefined
@@ -68,11 +74,34 @@ export function useGradingReviewProcess(problemId: number | undefined) {
     return () => controller.abort();
   }, [problemId, studentId, submissionId]);
 
+  useEffect(() => {
+    if (problemId === undefined || studentId === undefined) return;
+    const controller = new AbortController();
+    void fetchProfessorAwaySummary(problemId, studentId, controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setAway({ problemId, studentId, result: { status: "ready", data } });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        const message = errorMessage(error, "화면 이탈 기록을 불러오지 못했어요.");
+        setAway({ problemId, studentId, result: { status: "error", message } });
+      });
+    return () => controller.abort();
+  }, [problemId, studentId]);
+
   const studentDetails: Partial<Record<number, ReviewStudentDetails>> = {};
-  if (studentId !== undefined && submissionId != null) {
-    const matches = process?.problemId === problemId &&
-      process?.studentId === studentId && process.submissionId === submissionId;
-    studentDetails[studentId] = { process: matches ? process.result : { status: "loading" } };
+  if (studentId !== undefined) {
+    const matchesAway = away?.problemId === problemId && away?.studentId === studentId;
+    const details: ReviewStudentDetails = {
+      away: matchesAway ? away.result : { status: "loading" },
+    };
+    if (submissionId != null) {
+      const matches = process?.problemId === problemId &&
+        process?.studentId === studentId && process.submissionId === submissionId;
+      details.process = matches ? process.result : { status: "loading" };
+    }
+    studentDetails[studentId] = details;
   }
 
   return {
@@ -81,6 +110,7 @@ export function useGradingReviewProcess(problemId: number | undefined) {
     onSelectStudent: (id: number) => {
       if (problemId === undefined || id === studentId) return;
       setProcess(undefined);
+      setAway(undefined);
       setSelection({ problemId, studentId: id });
     },
   };
