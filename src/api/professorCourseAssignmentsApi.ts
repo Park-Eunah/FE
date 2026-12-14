@@ -1,7 +1,15 @@
 import { request } from "./client";
 import type { ApiVerdict, SubmissionApiStatus } from "./types";
 
-export type CreateAssignmentBody = { title: string; dueAt: string };
+export type AssignmentPolicies = {
+  fullscreenRequired: boolean;
+  pasteBlocked: boolean;
+  activityLogged: boolean;
+};
+
+export type CreateAssignmentBody = { title: string; dueAt: string } & {
+  [Key in keyof AssignmentPolicies]?: AssignmentPolicies[Key] | null;
+};
 
 export function isValidAssignmentTitle(title: string) {
   return title.length >= 1 && title.length <= 100;
@@ -12,9 +20,11 @@ export function parseAssignmentDueAt(value: string) {
   return Date.parse(hasOffset ? value : `${value}+09:00`);
 }
 
-export type CreatedAssignment = CreateAssignmentBody & {
+export type CreatedAssignment = AssignmentPolicies & {
   id: number;
   courseId: number;
+  title: string;
+  dueAt: string;
   problemCount: number;
 };
 
@@ -25,7 +35,7 @@ export function createProfessorAssignment(courseId: number, body: CreateAssignme
   });
 }
 
-export type CourseAssignment = {
+export type CourseAssignment = AssignmentPolicies & {
   id: number;
   title: string;
   dueAt: string;

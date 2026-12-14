@@ -26,6 +26,7 @@ import {
   formatAssignmentDeadline,
   getAssignmentStatus,
   sortAssignments,
+  toProfessorAssignment,
   useAssignmentClock,
   type Assignment,
 } from "./professorAssignments";
@@ -45,12 +46,7 @@ async function loadAssignments(signal: AbortSignal): Promise<CourseAssignmentRow
       const classId = toProfessorClass(course).id;
       const assignments = await fetchCourseAssignments(course.id, signal);
       return assignments.map((source): CourseAssignmentRow => ({
-        id: source.id,
-        title: source.title,
-        classId,
-        deadline: source.dueAt,
-        status: "PUBLISHED",
-        submitted: source.problems[0]?.submittedStudentCount ?? 0,
+        ...toProfessorAssignment(classId, source),
         source,
       }));
     }),

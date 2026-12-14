@@ -1,4 +1,9 @@
-import { ASSIGNMENT_STATUS_LABEL } from "./professorAssignments";
+import {
+  ASSIGNMENT_POLICY_OPTIONS,
+  ASSIGNMENT_STATUS_LABEL,
+  formatAssignmentPolicy,
+  type AssignmentView,
+} from "./professorAssignments";
 import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -6,7 +11,6 @@ import { errorMessage } from "../../api/client";
 import { ROUTES } from "../../routes";
 import { Badge, Button, Card, EmptyState, ErrorMessage, PageHeader, Select } from "../../components";
 import { ProfessorTestcases } from "./GradingReviewView";
-import type { AssignmentView } from "./professorAssignments";
 import {
   fetchProfessorProblemDetails,
   type ProfessorProblemDetails,
@@ -124,11 +128,18 @@ export function ClassAssignmentDetails({
           </>
         }
       />
-      {assignment && problemRegistrationPath && (
-        <Card title="과제 일정">
+      {assignment && (
+        <Card title="과제 일정 및 제출 정책">
           <dl className="m-0 grid gap-4 min-[1000px]:grid-cols-2">
             <Fact label="상태" value={ASSIGNMENT_STATUS_LABEL[assignment.status]} />
             <Fact label="마감 시각" value={formatDate(assignment.deadline)} />
+            {ASSIGNMENT_POLICY_OPTIONS.map(({ key, label }) => (
+              <Fact
+                key={key}
+                label={label}
+                value={formatAssignmentPolicy(assignment.policies[key])}
+              />
+            ))}
           </dl>
         </Card>
       )}

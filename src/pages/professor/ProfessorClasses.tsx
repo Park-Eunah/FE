@@ -9,6 +9,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   ClassCodeBox,
   DataTable,
   DateTimePicker,
@@ -23,10 +24,12 @@ import {
 } from "../../components";
 import { ClassAssignmentDetails } from "./ClassAssignmentDetails";
 import {
+  ASSIGNMENT_POLICY_OPTIONS,
   ASSIGNMENT_SORT_OPTIONS,
+  DEFAULT_ASSIGNMENT_POLICIES,
   formatAssignmentDeadline,
   getAssignmentStatus,
-  toProfessorAssignments,
+  toProfessorAssignment,
   sortAssignments,
   useAssignmentClock,
   type AssignmentState,
@@ -92,6 +95,7 @@ export function ProfessorClasses() {
   const [showAssignmentCreation, setShowAssignmentCreation] = useState(false);
   const [assignmentTitle, setAssignmentTitle] = useState("");
   const [assignmentDueAt, setAssignmentDueAt] = useState("");
+  const [assignmentPolicies, setAssignmentPolicies] = useState(DEFAULT_ASSIGNMENT_POLICIES);
   const [assignmentCreationError, setAssignmentCreationError] = useState("");
   const [creatingAssignment, setCreatingAssignment] = useState(false);
   const [assignmentResult, setAssignmentResult] = useState<
@@ -126,7 +130,9 @@ export function ProfessorClasses() {
   const assignmentsLoading = numericCourseId !== undefined && !result;
   const assignmentsError = result && "error" in result ? result.error : undefined;
   const apiAssignments = result && "data" in result ? result.data : [];
-  const courseAssignments = current ? toProfessorAssignments(current.id, apiAssignments) : [];
+  const courseAssignments = current
+    ? apiAssignments.map((assignment) => toProfessorAssignment(current.id, assignment))
+    : [];
   const now = useAssignmentClock(courseAssignments);
   const assignments = courseAssignments.map((item) => ({
     ...item,
@@ -153,6 +159,7 @@ export function ProfessorClasses() {
       const assignment = await createProfessorAssignment(numericCourseId, {
         title,
         dueAt,
+        ...assignmentPolicies,
       });
       setShowAssignmentCreation(false);
       setAssignmentAttempt((attempt) => attempt + 1);
@@ -380,6 +387,7 @@ export function ProfessorClasses() {
                     onClick={() => {
                       setAssignmentTitle("");
                       setAssignmentDueAt("");
+                      setAssignmentPolicies(DEFAULT_ASSIGNMENT_POLICIES);
                       setAssignmentCreationError("");
                       setShowAssignmentCreation(true);
                     }}
@@ -535,6 +543,19 @@ export function ProfessorClasses() {
         <div className="grid gap-4">
           <FormField label="과제명" value={assignmentTitle} onChange={(e) => setAssignmentTitle(e.target.value)} />
           <DateTimePicker label="마감 시각" value={assignmentDueAt} onChange={setAssignmentDueAt} />
+          <fieldset disabled={creatingAssignment} className="m-0 grid gap-3 border-0 p-0 pt-2">
+            <legend className="p-0 text-sm font-bold text-fg">제출 정책</legend>
+            {ASSIGNMENT_POLICY_OPTIONS.map(({ key, label }) => (
+              <Checkbox
+                key={key}
+                label={label}
+                checked={assignmentPolicies[key]}
+                onChange={(checked) =>
+                  setAssignmentPolicies((current) => ({ ...current, [key]: checked }))
+                }
+              />
+            ))}
+          </fieldset>
           {assignmentCreationError && <ErrorMessage>{assignmentCreationError}</ErrorMessage>}
         </div>
       </Modal>
