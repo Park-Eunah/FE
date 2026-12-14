@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { useSearchParams } from "react-router-dom";
 import { errorMessage } from "../../api/client";
 import {
@@ -12,8 +12,14 @@ import {
 } from "../../api/professorProblemDetailsApi";
 import { Button, Card, ErrorMessage, Select, Skeleton } from "../../components";
 import { GradingReviewView } from "./GradingReviewView";
+import { useGradingReviewProcess } from "./useGradingReviewProcess";
 
 type LoadResult<T> = { data: T } | { error: string };
+
+function GradingReviewWithProcess(props: ComponentProps<typeof GradingReviewView>) {
+  const process = useGradingReviewProcess(props.problemKey);
+  return <GradingReviewView {...props} {...process} />;
+}
 
 export function GradingReview() {
   const [params, setParams] = useSearchParams();
@@ -197,7 +203,8 @@ export function GradingReview() {
   ) : undefined;
 
   return (
-    <GradingReviewView
+    <GradingReviewWithProcess
+      key={problemId}
       filters={filters}
       problemKey={problemId}
       requestError={requestError}

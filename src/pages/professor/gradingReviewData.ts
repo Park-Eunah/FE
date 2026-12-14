@@ -1,3 +1,5 @@
+import type { ProfessorSubmissionSummary } from "../../api/professorSubmissionsApi";
+
 export type ReviewLoad<T> =
   | { status: "loading" }
   | { status: "error"; message: string }
@@ -11,11 +13,8 @@ export type ReviewStudent = {
   id: number;
   name: string;
   studentNo: string | null;
-  latestSubmissionId: number | null;
-  autoScore: number | null;
+  latestSubmission: ProfessorSubmissionSummary["submission"];
   reviewStatus: ReviewStatus | null;
-  suspicionCodes: SuspicionCode[];
-  tamperSuspected: boolean | null;
 };
 
 export type ReviewSubmission = {

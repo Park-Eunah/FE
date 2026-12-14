@@ -121,7 +121,7 @@ function ReviewWorkspace({
         }}
       />
       <ReviewStudentPanels
-        key={student ? student.id + ":" + student.latestSubmissionId : "unselected"}
+        key={student ? `${student.id}:${student.latestSubmission?.submissionId}` : "unselected"}
         student={student}
         details={student && studentDetails?.[student.id]}
         points={problem?.points}

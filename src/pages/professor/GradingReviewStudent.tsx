@@ -28,6 +28,13 @@ const STATUS: Record<ReviewStatus, { label: string; tone: Tone }> = {
   CONFIRMED: { label: "확정", tone: "success" },
 };
 
+const JUDGE_STATUS = {
+  PENDING: "채점 대기",
+  RUNNING: "채점 중",
+  DONE: "채점 완료",
+  FAILED: "채점 실패",
+};
+
 const LABELS: Record<SuspicionCode, string> = {
   NO_LOG: "과정 기록 이상",
   BULK_INSERT: "대량 입력",
@@ -108,6 +115,7 @@ export function ReviewRoster({
       ) : (
         rows.map((student) => {
           const status = student.reviewStatus && STATUS[student.reviewStatus];
+          const submission = student.latestSubmission;
           return (
             <ListRow
               key={student.id}
@@ -117,18 +125,19 @@ export function ReviewRoster({
               onClick={() => onSelect(student.id)}
               trailing={
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  {student.latestSubmissionId === null ? (
+                  {submission === null ? (
                     <Badge>미제출</Badge>
                   ) : (
                     <>
-                      <span className="text-sm">{formatValue(student.autoScore, "점")}</span>
+                      <span className="text-sm">{formatTime(submission.submittedAt)}</span>
+                      <span className="text-sm">{formatValue(submission.autoScore, "점")}</span>
                       {status && <Badge tone={status.tone}>{status.label}</Badge>}
                     </>
                   )}
-                  {student.suspicionCodes.map((code) => (
+                  {submission?.suspicionLabels.map(({ code }) => (
                     <Badge key={code} tone="flag">{LABELS[code]}</Badge>
                   ))}
-                  {student.tamperSuspected === true && <Badge tone="danger">변조 의심</Badge>}
+                  {submission?.tamperSuspected === true && <Badge tone="danger">변조 의심</Badge>}
                 </div>
               }
             />
@@ -159,8 +168,8 @@ function ScoreReview({
   const [input, setInput] = useState<string>();
   const [reason, setReason] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const baseline = student?.autoScore;
-  const submissionId = student?.latestSubmissionId;
+  const baseline = student?.latestSubmission?.autoScore;
+  const submissionId = student?.latestSubmission?.submissionId;
   const raw = input ?? String(currentScore ?? baseline ?? "");
   const score = raw.trim() ? Number(raw) : NaN;
   const canEdit = submissionId != null && baseline != null && points != null;
@@ -179,7 +188,7 @@ function ScoreReview({
       action={status ? <Badge tone={status.tone}>{status.label}</Badge> : undefined}
     >
       <div className="grid gap-4">
-        {student?.latestSubmissionId === null && (
+        {student?.latestSubmission === null && (
           <p className="m-0 text-sm text-fg-secondary">미제출 학생은 조정할 점수가 없어요.</p>
         )}
         <div className="grid gap-4 min-[1000px]:grid-cols-2">
@@ -251,7 +260,8 @@ export function ReviewStudentPanels({
   points?: number | null;
   actions?: ScoreActions;
 }) {
-  const latestId = student?.latestSubmissionId;
+  const latest = student?.latestSubmission;
+  const latestId = latest?.submissionId;
   const submission =
     latestId != null && details?.submission?.status === "ready" &&
     details.submission.data?.id === latestId ? details.submission.data : undefined;
@@ -260,9 +270,13 @@ export function ReviewStudentPanels({
     latestId != null && details?.process?.status === "ready" &&
     details.process.data?.submissionId === latestId ? details.process.data.data : undefined;
   const activity = process?.activityLogged ? process.activity : null;
-  const missing = !student ? "검토할 학생을 선택해 주세요." : latestId === null
+  const suspicionLabels = process?.suspicionLabels ?? latest?.suspicionLabels ?? [];
+  const tamperSuspected = process ? process.tamperSuspected : latest?.tamperSuspected;
+  const judgeResult = submission?.result ?? latest?.verdict ??
+    (latest ? JUDGE_STATUS[latest.status] : "—");
+  const missing = !student ? "검토할 학생을 선택해 주세요." : latest === null
     ? "아직 제출한 답안이 없어요."
-    : "표시할 제출 정보가 없어요.";
+    : "표시할 제출 코드가 없어요.";
   const processMessage = latestId == null ? missing : !process
     ? "표시할 과정 기록이 없어요."
     : !process.activityLogged
@@ -272,14 +286,19 @@ export function ReviewStudentPanels({
   return (
     <>
       <Card title="학생 제출 답안" subtitle={student?.name}>
+        {(latest || submission) && (
+          <MetaStats
+            items={[
+              ...(submission ? [{ label: "언어", value: submission.language ?? "—" }] : []),
+              { label: "자동 채점 결과", value: judgeResult },
+              ...(latest?.passedCount != null
+                ? [{ label: "테스트케이스 통과", value: `${latest.passedCount} / ${latest.totalCount}` }]
+                : []),
+            ]}
+          />
+        )}
         {submission ? (
-          <div className="grid gap-4">
-            <MetaStats
-              items={[
-                { label: "언어", value: submission.language ?? "—" },
-                { label: "자동 채점 결과", value: submission.result ?? "—" },
-              ]}
-            />
+          <div className="mt-4 grid gap-4">
             <div className="max-h-96 min-w-0 overflow-auto">
               <CodeEditor
                 value={submission.code}
@@ -317,9 +336,12 @@ export function ReviewStudentPanels({
           items={[
             {
               label: "제출 횟수",
-              value: formatValue(latestId === null ? 0 : details?.submissionCount, "회"),
+              value: formatValue(latest === null ? 0 : details?.submissionCount, "회"),
             },
-            { label: "최종 제출 시각", value: formatTime(submission?.submittedAt) },
+            {
+              label: "최종 제출 시각",
+              value: formatTime(submission?.submittedAt ?? latest?.submittedAt),
+            },
           ]}
         />
         <div className="grid gap-2 border-t border-border pt-4">
@@ -363,26 +385,28 @@ export function ReviewStudentPanels({
 
       <Card title="의심 라벨 및 변조 의심">
         <div className="grid gap-3">
-          {process?.suspicionLabels.map(({ code, detail }) => (
+          {suspicionLabels.map(({ code, detail }) => (
             <div key={code} className="flex flex-wrap items-center gap-2">
               <Badge tone="flag">{LABELS[code]}</Badge>
               <p className="m-0 text-sm text-fg-secondary">{detail}</p>
             </div>
           ))}
-          {process?.tamperSuspected === true && (
+          {tamperSuspected === true && (
             <Banner type="warning" title="변조 의심">
               pytest에서 반드시 실패해야 하는 테스트를 통과했어요.
             </Banner>
           )}
-          {!process?.suspicionLabels.length && process?.tamperSuspected !== true && (
-            <SectionMessage empty={process ? "표시할 의심 라벨이 없어요." : "표시할 정보가 없어요."} />
+          {suspicionLabels.length === 0 && tamperSuspected !== true && (
+            <SectionMessage
+              empty={process ? "표시할 의심 라벨이 없어요." : "표시할 정보가 없어요."}
+            />
           )}
         </div>
       </Card>
 
       <ScoreReview
         student={student}
-        currentScore={submission?.currentScore}
+        currentScore={submission?.currentScore ?? latest?.finalScore}
         points={points}
         actions={actions}
       />
