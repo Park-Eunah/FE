@@ -21,6 +21,7 @@ import {
 import { formatAssignmentDeadline } from "./professorAssignments";
 import type { TestCase } from "./savedProblems";
 import { ApiError, errorMessage } from "../../api/client";
+import { fetchJudgePackages, type JudgePackages } from "../../api/judgePackagesApi";
 import { fetchMyCourses, type Course } from "../../api/professorCoursesApi";
 import { fetchCourseAssignments, type CourseAssignment } from "../../api/professorCourseAssignmentsApi";
 import {
@@ -104,10 +105,31 @@ function ProblemEditorForm({
   const [coursesError, setCoursesError] = useState("");
   const [assignmentsError, setAssignmentsError] = useState("");
   const [registrationError, setRegistrationError] = useState("");
+  const [judgeEnvironment, setJudgeEnvironment] = useState<
+    { data: JudgePackages } | { error: string }
+  >();
+  const [environmentAttempt, setEnvironmentAttempt] = useState(0);
   const [pendingRegistration, setPendingRegistration] = useState<RegisterProblemBody>();
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const course = courses.find((item) => String(item.id) === targetCourse);
+  const environment = judgeEnvironment && "data" in judgeEnvironment
+    ? judgeEnvironment.data
+    : undefined;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchJudgePackages(controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setJudgeEnvironment({ data });
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setJudgeEnvironment({ error: errorMessage(error, "채점 환경 정보를 불러오지 못했어요.") });
+        }
+      });
+    return () => controller.abort();
+  }, [environmentAttempt]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -323,8 +345,43 @@ function ProblemEditorForm({
                   </span>
                 </div>
                 <Badge tone="info" large>
-                  Python 3.12
+                  {environment ? `Python ${environment.pythonVersion}` : "Python"}
                 </Badge>
+              </div>
+              <div className="grid gap-2">
+                <h3 className="m-0 text-sm font-bold text-fg">사용 가능한 외부 패키지</h3>
+                {!judgeEnvironment && (
+                  <p role="status" className="m-0 text-sm text-fg-secondary">
+                    채점 환경 정보를 불러오는 중이에요.
+                  </p>
+                )}
+                {judgeEnvironment && "error" in judgeEnvironment && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <ErrorMessage>{judgeEnvironment.error}</ErrorMessage>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setJudgeEnvironment(undefined);
+                        setEnvironmentAttempt((attempt) => attempt + 1);
+                      }}
+                    >
+                      다시 시도
+                    </Button>
+                  </div>
+                )}
+                {environment && environment.packages.length > 0 && (
+                  <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+                    {environment.packages.map(({ name, version }) => (
+                      <li key={name}>
+                        <Badge>{`${name} ${version}`}</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {environment?.packages.length === 0 && (
+                  <p className="m-0 text-sm text-fg-secondary">설치된 외부 패키지가 없어요.</p>
+                )}
               </div>
               <div className="grid grid-cols-3 gap-5">
                 <FormField
