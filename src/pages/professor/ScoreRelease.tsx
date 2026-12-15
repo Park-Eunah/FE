@@ -14,9 +14,12 @@ import {
   Button,
   Card,
   ConfirmModal,
+  DataTable,
   DateTimePicker,
   EmptyState,
   ErrorMessage,
+  ListRow,
+  Modal,
   PageHeader,
   ProfessorLayout,
   Select,
@@ -29,6 +32,24 @@ const releaseDateTime = new Intl.DateTimeFormat("ko-KR", {
   timeStyle: "short",
   timeZone: "Asia/Seoul",
 });
+
+const RELEASE_STATUS = {
+  inProgress: { label: "진행중", tone: "info" },
+  inReview: { label: "검토중", tone: "amber" },
+  released: { label: "공개완료", tone: "success" },
+} as const;
+
+function getReleaseStatus(assignment: CourseAssignment, now: number) {
+  const deadline = parseAssignmentDueAt(assignment.dueAt);
+  const releaseAt = parseAssignmentDueAt(assignment.scoreReleaseAt ?? "");
+  if (assignment.scoreReleased === true || releaseAt <= now) return "released";
+  if (!Number.isFinite(deadline)) return undefined;
+  if (now <= deadline) return "inProgress";
+  if (assignment.scoreReleased === false &&
+      (assignment.scoreReleaseAt === null || Number.isFinite(releaseAt))) {
+    return "inReview";
+  }
+}
 
 function formatLocalTime(timestamp: number) {
   return Number.isFinite(timestamp) ? releaseDateTime.format(timestamp) : "미확인";
@@ -49,16 +70,17 @@ function validateReleaseTime(releaseAt: string | null, deadline: number) {
 
 function AssignmentReleaseForm({
   assignment,
+  onClose,
   onReleased,
 }: {
   assignment: CourseAssignment;
+  onClose: () => void;
   onReleased: (release: AssignmentScoreRelease, immediate: boolean) => void;
 }) {
   const [mode, setMode] = useState<"now" | "scheduled">(
     assignment.scoreReleaseAt ? "scheduled" : "now",
   );
   const [date, setDate] = useState(assignment.scoreReleaseAt?.slice(0, 19) ?? "");
-  const [now, setNow] = useState(Date.now);
   const [pending, setPending] = useState<{ releaseAt: string | null }>();
   const [fieldError, setFieldError] = useState<string>();
   const [submitError, setSubmitError] = useState<string>();
@@ -66,27 +88,13 @@ function AssignmentReleaseForm({
   const submitting = useRef(false);
   const toast = useToast();
   const deadline = parseAssignmentDueAt(assignment.dueAt);
-  const savedTime = assignment.scoreReleaseAt ? parseAssignmentDueAt(assignment.scoreReleaseAt) : NaN;
-  const stateAvailable = typeof assignment.scoreReleased === "boolean" &&
-    (assignment.scoreReleaseAt === null || Number.isFinite(savedTime));
-  const released = assignment.scoreReleased === true || savedTime <= now;
-  const scheduled = savedTime > now && !released;
-  const canRequest = stateAvailable && !released && Number.isFinite(deadline);
-  const nextUpdate = Math.min(deadline > now ? deadline + 1 : Infinity, savedTime > now ? savedTime : Infinity);
-
-  useEffect(() => {
-    if (!Number.isFinite(nextUpdate)) return;
-    const timer = window.setTimeout(
-      () => setNow(Date.now()),
-      Math.min(Math.max(nextUpdate - Date.now(), 1), 2_147_483_647),
-    );
-    return () => window.clearTimeout(timer);
-  }, [nextUpdate, now]);
 
   function prepareRelease() {
-    if (!canRequest || submitting.current) return;
+    if (submitting.current) return;
     const releaseAt = mode === "scheduled" ? (date.length === 16 ? date + ":00" : date) : null;
-    const error = validateReleaseTime(releaseAt, deadline);
+    const error = getReleaseStatus(assignment, Date.now()) === "inReview"
+      ? validateReleaseTime(releaseAt, deadline)
+      : "이 과제는 지금 점수를 공개하거나 예약할 수 없어요.";
     setFieldError(error);
     setSubmitError(undefined);
     if (!error) setPending({ releaseAt });
@@ -94,9 +102,9 @@ function AssignmentReleaseForm({
 
   async function confirmRelease() {
     if (!pending || submitting.current) return;
-    const error = savedTime <= Date.now()
-      ? "이미 공개된 과제의 공개 시각은 변경할 수 없어요."
-      : validateReleaseTime(pending.releaseAt, deadline);
+    const error = getReleaseStatus(assignment, Date.now()) === "inReview"
+      ? validateReleaseTime(pending.releaseAt, deadline)
+      : "이 과제는 지금 점수를 공개하거나 예약할 수 없어요.";
     if (error) {
       setSubmitError(error);
       return;
@@ -107,10 +115,8 @@ function AssignmentReleaseForm({
     try {
       const result = await releaseProfessorAssignmentScores(assignment.id, pending.releaseAt);
       onReleased(result, pending.releaseAt === null);
-      setDate(result.scoreReleaseAt.slice(0, 19));
-      setNow(Date.now());
-      setPending(undefined);
       toast("success", pending.releaseAt === null ? "점수를 공개했어요." : "점수 공개 시각을 저장했어요.");
+      onClose();
     } catch (error) {
       const releaseError = error instanceof ApiError
         ? error.errors?.find(({ field }) => field === "releaseAt")?.reason
@@ -122,32 +128,25 @@ function AssignmentReleaseForm({
     }
   }
 
-  const actionLabel = mode === "now" ? "바로 공개" : scheduled ? "공개 시각 변경" : "공개 예약";
-  const stateLabel = stateAvailable ? (released ? "공개됨" : scheduled ? "공개 예약" : "미공개") : "확인 불가";
   const confirmation = pending?.releaseAt
     ? `${assignment.title} 과제의 점수를 ${formatLocalTime(parseAssignmentDueAt(pending.releaseAt))}(한국 시간)에 공개합니다.`
     : `${assignment.title} 과제의 점수를 학생에게 바로 공개합니다.`;
 
   return (
-    <Card title={assignment.title} action={<Badge tone={released ? "success" : "neutral"}>{stateLabel}</Badge>}>
-      <div className="grid gap-5">
-        <dl className="m-0 grid gap-4 min-[1000px]:grid-cols-2">
-          <div>
-            <dt className="text-sm text-fg-secondary">과제 마감 시각 (한국 시간)</dt>
-            <dd className="m-0 mt-1 font-semibold text-fg">{formatLocalTime(deadline)}</dd>
-          </div>
-          <div>
-            <dt className="text-sm text-fg-secondary">점수 공개 시각 (한국 시간)</dt>
-            <dd className="m-0 mt-1 font-semibold text-fg">
-              {assignment.scoreReleaseAt ? formatLocalTime(savedTime) : stateAvailable ? "미설정" : "미확인"}
-            </dd>
-          </div>
-        </dl>
-        {!stateAvailable && (
-          <p className="m-0 text-sm text-fg-secondary">서버에서 점수 공개 상태를 확인할 수 없어요.</p>
-        )}
-        {canRequest && (
-          <>
+    <>
+      {pending === undefined && (
+        <Modal
+          open
+          title="점수 공개 설정"
+          description={assignment.title}
+          onClose={onClose}
+          footer={
+            <Button onClick={prepareRelease}>
+              {mode === "now" ? "바로 공개" : "공개 예약"}
+            </Button>
+          }
+        >
+          <div className="grid gap-4">
             <Select
               label="공개 방식"
               value={mode}
@@ -160,7 +159,7 @@ function AssignmentReleaseForm({
                 setFieldError(undefined);
               }}
             />
-            {mode === "scheduled" ? (
+            {mode === "scheduled" && (
               <DateTimePicker
                 label="공개 시각 (한국 시간)"
                 value={date}
@@ -170,23 +169,11 @@ function AssignmentReleaseForm({
                   setFieldError(undefined);
                 }}
               />
-            ) : now <= deadline || fieldError ? (
-              <p className="m-0 text-sm text-fg-secondary">
-                {fieldError ?? "과제 마감 후에 바로 공개할 수 있어요."}
-              </p>
-            ) : null}
-            <div className="flex justify-end">
-              <Button
-                disabled={mode === "now" && now <= deadline}
-                loading={saving}
-                onClick={prepareRelease}
-              >
-                {actionLabel}
-              </Button>
-            </div>
-          </>
-        )}
-      </div>
+            )}
+            {mode === "now" && fieldError && <ErrorMessage>{fieldError}</ErrorMessage>}
+          </div>
+        </Modal>
+      )}
       <ConfirmModal
         open={pending !== undefined}
         role="dialog"
@@ -203,7 +190,7 @@ function AssignmentReleaseForm({
         }}
         onConfirm={() => void confirmRelease()}
       />
-    </Card>
+    </>
   );
 }
 
@@ -215,6 +202,8 @@ export function ScoreRelease() {
     result: ReviewLoad<CourseAssignment[]>;
   }>();
   const [attempt, setAttempt] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  const [settingsId, setSettingsId] = useState<number>();
   const courseList = courses.status === "ready" ? courses.data : [];
   const requestedCourse = params.get("course");
   const course = requestedCourse === null
@@ -224,9 +213,21 @@ export function ScoreRelease() {
   const assignmentResult = assignments?.courseId === courseId ? assignments?.result : undefined;
   const assignmentList = assignmentResult?.status === "ready" ? assignmentResult.data : [];
   const requestedAssignment = params.get("assignmentId");
-  const assignment = requestedAssignment === null
-    ? assignmentList[0]
-    : assignmentList.find((item) => String(item.id) === requestedAssignment);
+  const settingsAssignment = assignmentList.find((item) => item.id === settingsId);
+  const nextUpdate = assignmentList.reduce((next, assignment) => {
+    const deadline = parseAssignmentDueAt(assignment.dueAt);
+    const releaseAt = parseAssignmentDueAt(assignment.scoreReleaseAt ?? "");
+    return Math.min(next, deadline >= now ? deadline + 1 : Infinity, releaseAt > now ? releaseAt : Infinity);
+  }, Infinity);
+
+  useEffect(() => {
+    if (!Number.isFinite(nextUpdate)) return;
+    const timer = window.setTimeout(
+      () => setNow(Date.now()),
+      Math.min(Math.max(nextUpdate - Date.now(), 1), 2_147_483_647),
+    );
+    return () => window.clearTimeout(timer);
+  }, [nextUpdate, now]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -265,58 +266,104 @@ export function ScoreRelease() {
   return (
     <ProfessorLayout>
       <PageHeader responsive eyebrow="PROFESSOR · SCORE RELEASE" title="점수 공개" />
-      {courseList.length > 0 && (
-        <Card title="공개할 과제">
-          <div className="grid gap-4 min-[1000px]:grid-cols-2">
-            <Select
-              label="수업"
-              value={course ? String(course.id) : ""}
-              options={[
-                { value: "", label: "수업 선택" },
-                ...courseList.map(({ id, name }) => ({ value: String(id), label: name })),
-              ]}
-              onChange={(value) => setParams({ course: value })}
-            />
-            <Select
-              label="과제"
-              value={assignment ? String(assignment.id) : ""}
-              options={assignmentList.length
-                ? [
-                    { value: "", label: "과제 선택" },
-                    ...assignmentList.map(({ id, title }) => ({ value: String(id), label: title })),
-                  ]
-                : [{ value: "", label: "선택할 수 있는 과제가 없어요" }]}
-              disabled={assignmentList.length === 0}
-              onChange={(value) => {
-                if (course) setParams({ course: String(course.id), assignmentId: value });
+      <div className="grid items-start gap-6 min-[1000px]:grid-cols-[280px_minmax(0,1fr)]">
+        <Card title="수업 선택" padding="table">
+          {courseList.length > 0 ? courseList.map((item) => (
+            <ListRow
+              key={item.id}
+              title={item.name}
+              subtitle={item.semester}
+              selected={item.id === courseId}
+              keyboardNavigation
+              onClick={() => {
+                setSettingsId(undefined);
+                setNow(Date.now());
+                setParams({ course: String(item.id) });
               }}
             />
-          </div>
+          )) : (
+            <p className="m-0 px-6 pb-5 text-sm text-fg-secondary">
+              {courses.status === "loading" ? "수업을 불러오는 중이에요." : "선택할 수업이 없어요."}
+            </p>
+          )}
         </Card>
-      )}
-      {error ? (
-        <Card>
-          <ErrorMessage>{error}</ErrorMessage>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setCourses({ status: "loading" });
-              setAssignments(undefined);
-              setAttempt((value) => value + 1);
-            }}
-          >
-            다시 시도
-          </Button>
+        <Card title="과제 목록" padding="table">
+          {error ? (
+            <div className="grid justify-items-start gap-3 px-6 pb-5">
+              <ErrorMessage>{error}</ErrorMessage>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setCourses({ status: "loading" });
+                  setAssignments(undefined);
+                  setAttempt((value) => value + 1);
+                }}
+              >
+                다시 시도
+              </Button>
+            </div>
+          ) : (
+            <DataTable
+              rows={assignmentList}
+              rowKey={(assignment) => String(assignment.id)}
+              selectedKey={settingsId !== undefined ? String(settingsId) : requestedAssignment ?? undefined}
+              loading={loading}
+              horizontalScroll
+              empty={<EmptyState title={course ? "등록된 과제가 없어요" : "수업을 선택해 주세요"} />}
+              columns={[
+                {
+                  key: "title",
+                  header: "과제명",
+                  render: (assignment) => {
+                    const status = getReleaseStatus(assignment, now);
+                    const badge = status && RELEASE_STATUS[status];
+                    const releaseAt = assignment.scoreReleaseAt;
+                    return (
+                      <div className="grid gap-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <strong className="break-words text-fg">{assignment.title}</strong>
+                          {badge ? <Badge tone={badge.tone}>{badge.label}</Badge> : (
+                            <span className="text-sm text-fg-secondary">상태 미확인</span>
+                          )}
+                        </div>
+                        {releaseAt && status && (
+                          <span className="text-sm text-fg-secondary">
+                            {status === "released" ? "공개" : "공개 예약"}{" "}
+                            {formatLocalTime(parseAssignmentDueAt(releaseAt))}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: "release",
+                  header: "점수 공개",
+                  width: 150,
+                  render: (assignment) => (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={getReleaseStatus(assignment, now) !== "inReview"}
+                      aria-label={`${assignment.title} 점수 공개 또는 예약`}
+                      onClick={() => setSettingsId(assignment.id)}
+                    >
+                      공개/예약
+                    </Button>
+                  ),
+                },
+              ]}
+            />
+          )}
         </Card>
-      ) : loading ? (
-        <Card>
-          <p role="status" className="m-0 text-sm text-fg-secondary">과제를 불러오는 중이에요.</p>
-        </Card>
-      ) : assignment ? (
+      </div>
+      {settingsAssignment && (
         <AssignmentReleaseForm
-          key={assignment.id}
-          assignment={assignment}
+          key={settingsAssignment.id}
+          assignment={settingsAssignment}
+          onClose={() => setSettingsId(undefined)}
           onReleased={({ assignmentId, scoreReleaseAt }, immediate) => {
+            setNow(Date.now());
             setAssignments((current) => {
               if (!current || current.courseId !== courseId || current.result.status !== "ready") {
                 return current;
@@ -328,12 +375,6 @@ export function ScoreRelease() {
             });
           }}
         />
-      ) : (
-        <Card>
-          <EmptyState title={course
-            ? assignmentList.length ? "공개할 과제를 선택해 주세요" : "이 수업에 등록된 과제가 없어요"
-            : courseList.length ? "수업을 선택해 주세요" : "담당 수업이 없어요"} />
-        </Card>
       )}
     </ProfessorLayout>
   );
