@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentProps } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { errorMessage } from "../../api/client";
 import {
   fetchCourseAssignments,
@@ -11,6 +11,7 @@ import {
   type ProfessorProblemDetails,
 } from "../../api/professorProblemDetailsApi";
 import { Button, Card, ErrorMessage, Select, Skeleton } from "../../components";
+import { ROUTES } from "../../routes";
 import { GradingReviewView } from "./GradingReviewView";
 import { useGradingReviewProcess } from "./useGradingReviewProcess";
 
@@ -22,6 +23,7 @@ function GradingReviewWithProcess(props: ComponentProps<typeof GradingReviewView
 }
 
 export function GradingReview() {
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [courses, setCourses] = useState<LoadResult<Course[]>>();
   const [assignments, setAssignments] = useState<{
@@ -118,7 +120,24 @@ export function GradingReview() {
 
   const filters =
     courseList.length > 0 ? (
-      <Card title="검토할 과제">
+      <Card
+        title="검토할 과제"
+        action={courseId !== undefined && assignment ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              const query = new URLSearchParams({
+                course: String(courseId),
+                assignmentId: String(assignment.id),
+              });
+              navigate(`${ROUTES.professorScores}?${query}`);
+            }}
+          >
+            점수 공개
+          </Button>
+        ) : undefined}
+      >
         <div className="grid gap-4 min-[1000px]:grid-cols-3">
           <Select
             label="수업"

@@ -17,6 +17,7 @@ import {
   ProfessorGuide,
   ProfessorHome,
   ProfessorProblems,
+  ScoreRelease,
 } from "./pages/professor";
 import {
   StudentGuide,
@@ -58,6 +59,7 @@ createRoot(document.getElementById("root")!).render(
         <Route path={ROUTES.professorProblems} element={<ProfessorProblems />} />
         <Route path={ROUTES.professorProblemNew} element={<ProblemEditor />} />
         <Route path={ROUTES.professorReview} element={<GradingReview />} />
+        <Route path={ROUTES.professorScores} element={<ScoreRelease />} />
         <Route path={ROUTES.professorGuide} element={<ProfessorGuide />} />
 
 

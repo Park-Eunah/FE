@@ -39,6 +39,8 @@ export type CourseAssignment = AssignmentPolicies & {
   id: number;
   title: string;
   dueAt: string;
+  scoreReleaseAt?: string | null;
+  scoreReleased?: boolean;
   studentCount: number | null;
   problems: {
     id: number;
@@ -56,6 +58,26 @@ export type CourseAssignment = AssignmentPolicies & {
     } | null;
   }[];
 };
+
+export type AssignmentScoreRelease = { assignmentId: number; scoreReleaseAt: string };
+
+export async function releaseProfessorAssignmentScores(
+  assignmentId: number,
+  releaseAt: string | null,
+) {
+  const result = await request<AssignmentScoreRelease>(
+    `/professor/assignments/${assignmentId}/release`,
+    { method: "POST", body: JSON.stringify({ releaseAt }) },
+  );
+  if (
+    result?.assignmentId !== assignmentId ||
+    typeof result.scoreReleaseAt !== "string" ||
+    !Number.isFinite(parseAssignmentDueAt(result.scoreReleaseAt))
+  ) {
+    throw new Error("점수 공개 결과를 확인할 수 없어요. 과제 목록을 다시 불러와 주세요.");
+  }
+  return result;
+}
 
 export async function fetchCourseAssignments(courseId: number, signal: AbortSignal) {
   const assignments = await request<CourseAssignment[]>(`/courses/${courseId}/assignments`, {
