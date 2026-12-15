@@ -223,6 +223,7 @@ function ScoreReview({
   const [reason, setReason] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{ score?: string; reason?: string }>({});
+  const [saveError, setSaveError] = useState<string>();
   const [now, setNow] = useState(Date.now);
   const toast = useToast();
   const deadline = dueAt ? parseAssignmentDueAt(dueAt) : NaN;
@@ -255,19 +256,21 @@ function ScoreReview({
 
   async function saveAdjustment() {
     if (!canSave || Date.now() <= deadline || submissionId == null || !actions?.adjust) return;
-    setConfirmOpen(false);
+    setSaveError(undefined);
     setFieldErrors({});
     try {
       await actions.adjust({ submissionId, score, reason: trimmedReason });
       setInput(undefined);
       setReason("");
+      setConfirmOpen(false);
       toast("success", "조정 점수를 저장했어요.");
     } catch (error) {
       const errors = error instanceof ApiError ? error.errors : null;
       const scoreError = errors?.find(({ field }) => field === "score")?.reason;
       const reasonError = errors?.find(({ field }) => field === "reason")?.reason;
-      if (scoreError || reasonError) setFieldErrors({ score: scoreError, reason: reasonError });
-      else toast("error", errorMessage(error, "조정 점수를 저장하지 못했어요."));
+      setFieldErrors({ score: scoreError, reason: reasonError });
+      const fieldMessage = [scoreError, reasonError].filter(Boolean).join(" ");
+      setSaveError(fieldMessage || errorMessage(error, "조정 점수를 저장하지 못했어요."));
     }
   }
 
@@ -315,7 +318,10 @@ function ScoreReview({
           <Button
             disabled={!canSave}
             loading={actions?.saving}
-            onClick={() => setConfirmOpen(true)}
+            onClick={() => {
+              setSaveError(undefined);
+              setConfirmOpen(true);
+            }}
           >
             조정 점수 저장
           </Button>
@@ -348,6 +354,8 @@ function ScoreReview({
         description={`${student?.name ?? ""} 학생의 조정 점수 ${formatValue(score, "점")}을 저장합니다.`}
         confirmLabel="저장"
         loading={actions?.saving}
+        cancelDisabled={actions?.saving}
+        error={saveError}
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => void saveAdjustment()}
       />

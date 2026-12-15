@@ -1,16 +1,19 @@
 import { useId, type HTMLAttributes, type ReactNode } from "react";
 import { Button } from "./Button";
+import { ErrorMessage } from "./ErrorMessage";
 
 /* 모달 상자 모양(제목/설명/버튼 영역). 갤러리에서 정적으로 보여줄 때도 쓴다. */
 export function ModalPanel({
   title,
   description,
+  error,
   children,
   titleId,
   ...rest
 }: {
   title: string;
   description: string;
+  error?: string;
   children: ReactNode;
   titleId?: string;
 } & HTMLAttributes<HTMLDivElement>) {
@@ -25,6 +28,7 @@ export function ModalPanel({
       <p className="m-0 mb-7 text-base leading-[26px] break-keep whitespace-pre-line text-fg-secondary">
         {description}
       </p>
+      {error && <div className="mb-4"><ErrorMessage>{error}</ErrorMessage></div>}
       <div className="flex justify-end gap-3">{children}</div>
     </div>
   );
@@ -38,6 +42,8 @@ export interface ConfirmModalProps {
   confirmLabel?: string;
   cancelLabel?: string;
   loading?: boolean;
+  error?: string;
+  cancelDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -49,27 +55,31 @@ export function ConfirmModal({
   confirmLabel = "확인",
   cancelLabel = "취소",
   loading,
+  error,
+  cancelDisabled,
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
   const titleId = useId();
   if (!open) return null;
+  const cancel = cancelDisabled ? undefined : onCancel;
   return (
     <div
       className="fixed inset-0 z-50 grid place-items-center bg-code-bg/50"
-      onMouseDown={onCancel}
+      onMouseDown={cancel}
     >
       <ModalPanel
         title={title}
         description={description}
+        error={error}
         titleId={titleId}
         role={role}
         aria-modal="true"
         aria-labelledby={titleId}
         onMouseDown={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.key === "Escape" && onCancel()}
+        onKeyDown={(e) => e.key === "Escape" && cancel?.()}
       >
-        <Button variant="secondary" onClick={onCancel}>
+        <Button variant="secondary" disabled={cancelDisabled} onClick={cancel}>
           {cancelLabel}
         </Button>
         <Button onClick={onConfirm} loading={loading} autoFocus>
