@@ -73,8 +73,8 @@ function formatDuration(ms: number) {
   return [
     hours > 0 && hours + "시간",
     minutes > 0 && minutes + "분",
-    seconds % 60 + "초",
-  ].filter(Boolean).join(" ");
+    seconds % 60 > 0 && seconds % 60 + "초",
+  ].filter(Boolean).join(" ") || "0초";
 }
 
 function formatValue(value: number | null | undefined, unit: string) {
