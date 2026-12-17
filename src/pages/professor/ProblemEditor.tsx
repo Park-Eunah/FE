@@ -241,6 +241,7 @@ function ProblemEditorForm({
   async function loadPytestFile(field: PytestCodeField, input: HTMLInputElement) {
     const file = input.files?.[0];
     if (!file || readingPytestFile) return;
+    input.value = "";
     setReadingPytestFile(field);
     try {
       if (!/\.py$/i.test(file.name)) throw new Error(".py 파일을 선택해 주세요.");
@@ -250,7 +251,6 @@ function ProblemEditorForm({
       const code = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
       updatePytestCode(field, code);
     } catch (error) {
-      input.value = "";
       const reason = error instanceof TypeError || error instanceof DOMException
         ? "파일을 읽지 못했어요. UTF-8로 저장한 .py 파일을 선택해 주세요."
         : errorMessage(error, "테스트 파일을 불러오지 못했어요.");

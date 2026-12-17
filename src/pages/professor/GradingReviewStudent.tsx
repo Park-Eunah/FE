@@ -443,32 +443,39 @@ export function ReviewStudentPanels({
                         ["기대 출력", testcase.expectedOutput],
                         ["실제 출력", testcase.actualOutput],
                       ];
+                  const row = (
+                    <>
+                      <span className="ml-1 mr-2 font-bold [overflow-wrap:anywhere]">{name || `${testcase.no}번`}</span>
+                      <Badge tone={testcase.verdict === "AC" ? "success" : "danger"}>
+                        {testcase.verdict === "AC" ? "통과" : `실패 (${testcase.verdict})`}
+                      </Badge>
+                      <span className="ml-2 text-fg-secondary">
+                        {testcase.isPublic ? "공개" : "비공개"} · {formatValue(testcase.timeMs, " ms")}
+                      </span>
+                    </>
+                  );
                   return (
-                  <li key={`${testcase.isPublic}:${testcase.no}`}>
-                    <details className="rounded-lg border border-border px-3 py-2">
-                      <summary className="cursor-pointer text-sm text-fg">
-                        <span className="ml-1 mr-2 font-bold [overflow-wrap:anywhere]">{name || `${testcase.no}번`}</span>
-                        <Badge tone={testcase.verdict === "AC" ? "success" : "danger"}>
-                          {testcase.verdict === "AC" ? "통과" : `실패 (${testcase.verdict})`}
-                        </Badge>
-                        <span className="ml-2 text-fg-secondary">
-                          {testcase.isPublic ? "공개" : "비공개"} · {formatValue(testcase.timeMs, " ms")}
-                        </span>
-                      </summary>
-                      {fields.length > 0 && <dl className="m-0 mt-3 grid gap-3">
-                        {fields.map(([label, value]) => (
-                          <div key={label} className="min-w-0 rounded-lg bg-bg p-3">
-                            <dt className="text-sm font-bold text-fg">{label}</dt>
-                            <dd className="m-0 mt-1">
-                              <pre className="m-0 overflow-auto whitespace-pre-wrap break-words text-sm text-fg-secondary">
-                                {value}
-                              </pre>
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>}
-                    </details>
-                  </li>
+                    <li key={`${testcase.isPublic}:${testcase.no}`} className="rounded-lg border border-border px-3 py-2">
+                      {fields.length === 0 ? (
+                        <div className="text-sm text-fg">{row}</div>
+                      ) : (
+                        <details>
+                          <summary className="cursor-pointer text-sm text-fg">{row}</summary>
+                          <dl className="m-0 mt-3 grid gap-3">
+                            {fields.map(([label, value]) => (
+                              <div key={label} className="min-w-0 rounded-lg bg-bg p-3">
+                                <dt className="text-sm font-bold text-fg">{label}</dt>
+                                <dd className="m-0 mt-1">
+                                  <pre className="m-0 overflow-auto whitespace-pre-wrap break-words text-sm text-fg-secondary">
+                                    {value}
+                                  </pre>
+                                </dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </details>
+                      )}
+                    </li>
                   );
                 })}
               </ul>
