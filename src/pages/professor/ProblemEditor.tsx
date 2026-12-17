@@ -1,7 +1,7 @@
 import { ROUTES } from "../../routes";
 import { readResourceDefaults } from "../../resourcePolicy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, BookOpen, FlaskConical, Plus, ShieldCheck } from "lucide-react";
+import { ArrowLeft, BookOpen, FlaskConical, Plus, ShieldCheck, Upload } from "lucide-react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ProfessorLayout,
@@ -9,6 +9,7 @@ import {
   Banner,
   Button,
   Card,
+  CodeEditor,
   ConfirmModal,
   EmptyState,
   ErrorMessage,
@@ -99,6 +100,73 @@ function PolicyRow({
         <span className="block text-sm leading-5 text-fg-secondary">{description}</span>
       </div>
       <div className="flex-none [&>label]:flex-row-reverse">{children}</div>
+    </div>
+  );
+}
+
+function PytestFileDropZone({
+  label,
+  disabled,
+  onFiles,
+}: {
+  label: string;
+  disabled: boolean;
+  onFiles: (files: File[]) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+
+  return (
+    <div
+      className={`flex flex-wrap items-center gap-3 rounded-xl border-2 border-dashed px-4 py-3 ${
+        dragging && !disabled ? "border-blue-600 bg-info-bg" : "border-border bg-bg"
+      }`}
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = disabled ? "none" : "copy";
+        if (!disabled) setDragging(true);
+      }}
+      onDragLeave={(event) => {
+        if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+        setDragging(false);
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        setDragging(false);
+        if (!disabled) onFiles(Array.from(event.dataTransfer.files));
+      }}
+    >
+      <Upload size={20} className="shrink-0 text-blue-600" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p className="m-0 text-sm font-semibold text-fg">
+          {dragging && !disabled ? "여기에 놓아 파일 불러오기" : ".py 파일을 끌어다 놓으세요"}
+        </p>
+        <p className="m-0 text-xs text-fg-secondary">UTF-8 · 최대 64KB · 파일 1개</p>
+      </div>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        aria-label={`${label} 테스트 파일 선택`}
+        disabled={disabled}
+        onClick={() => inputRef.current?.click()}
+      >
+        파일 선택
+      </Button>
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".py"
+        hidden
+        disabled={disabled}
+        onChange={(event) => {
+          const files = Array.from(event.currentTarget.files ?? []);
+          event.currentTarget.value = "";
+          if (files.length > 0) onFiles(files);
+        }}
+      />
     </div>
   );
 }
@@ -238,12 +306,12 @@ function ProblemEditorForm({
     setTestCodeErrors((errors) => errors.filter((error) => error.field !== field));
   }
 
-  async function loadPytestFile(field: PytestCodeField, input: HTMLInputElement) {
-    const file = input.files?.[0];
-    if (!file || readingPytestFile) return;
-    input.value = "";
+  async function loadPytestFile(field: PytestCodeField, files: File[]) {
+    const [file] = files;
+    if (!file || navigationLocked) return;
     setReadingPytestFile(field);
     try {
+      if (files.length > 1) throw new Error("테스트 파일은 한 개씩 불러와 주세요.");
       if (!/\.py$/i.test(file.name)) throw new Error(".py 파일을 선택해 주세요.");
       if (file.size > PYTEST_FILE_LIMIT_BYTES) throw new Error("파일은 64KB 이하여야 해요.");
 
@@ -659,36 +727,37 @@ function ProblemEditorForm({
         >
           <p className="m-0 mb-4 text-sm text-fg-secondary">
             학생 함수는 <code>from solution import ...</code>로 가져오세요. 클래스 테스트와{" "}
-            <code>parametrize</code>는 지원하지 않아요. 테스트 파일은 각각 UTF-8 기준 64KB까지 등록할 수 있어요.
+            <code>parametrize</code>는 지원하지 않아요.
           </p>
-          <div className="grid gap-5 [&_textarea]:font-mono">
+          <div className="grid gap-6">
             {([
-              ["publicTestCode", "공개", publicTestCode],
-              ["hiddenTestCode", "비공개", hiddenTestCode],
-            ] as const).map(([field, label, code]) => (
-              <div key={field} className="grid gap-3">
-                <FormField
-                  label={`${label} 테스트 코드`}
-                  multiline
-                  spellCheck={false}
-                  value={code}
-                  readOnly={readingPytestFile === field}
-                  error={testCodeErrors.find((error) => error.field === field)?.reason}
-                  onChange={(event) => updatePytestCode(field, event.currentTarget.value)}
-                />
-                <label className="grid justify-items-start gap-1.5 text-sm font-medium text-fg-secondary">
-                  {label} 테스트 파일 (.py)
-                  <input
-                    type="file"
-                    accept=".py"
-                    disabled={readingPytestFile !== null}
-                    className="max-w-full text-sm file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-border file:bg-surface file:px-3 file:py-2 file:font-semibold file:text-fg disabled:opacity-60"
-                    onChange={(event) => void loadPytestFile(field, event.currentTarget)}
+              ["publicTestCode", "공개", "test_public.py", publicTestCode],
+              ["hiddenTestCode", "비공개", "test_hidden.py", hiddenTestCode],
+            ] as const).map(([field, label, filename, code]) => {
+              const error = testCodeErrors.find((item) => item.field === field)?.reason;
+              return (
+                <section key={field} className="grid min-w-0 gap-3">
+                  <h3 className="m-0 text-base font-bold text-fg">{label} 테스트 코드</h3>
+                  <PytestFileDropZone
+                    label={label}
+                    disabled={navigationLocked}
+                    onFiles={(files) => void loadPytestFile(field, files)}
                   />
-                </label>
-                {readingPytestFile === field && <p role="status" className="m-0 text-sm">파일을 불러오는 중이에요.</p>}
-              </div>
-            ))}
+                  {readingPytestFile === field && <p role="status" className="m-0 text-sm">파일을 불러오는 중이에요.</p>}
+                  {error && <ErrorMessage>{error}</ErrorMessage>}
+                  <CodeEditor
+                    compact
+                    ariaLabel={`${label} 테스트 코드 입력`}
+                    filename={filename}
+                    language="Python"
+                    visibleLines={15}
+                    value={code}
+                    readOnly={saved || submitting || readingPytestFile === field}
+                    onChange={(value) => updatePytestCode(field, value)}
+                  />
+                </section>
+              );
+            })}
           </div>
         </Card>
       )}
