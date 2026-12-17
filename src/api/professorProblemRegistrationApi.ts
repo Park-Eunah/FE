@@ -3,6 +3,7 @@ import type { FieldError, ProblemJudgeMode } from "./types";
 
 type StdioTestcase = { input: string; expectedOutput: string; isPublic: boolean };
 export const PYTEST_FILE_LIMIT_BYTES = 64 * 1024;
+export const PYTEST_MINIMUM_LIMITS = { timeLimitMs: 2000, memoryLimitMb: 128 } as const;
 
 export type RegisterProblemBody = {
   title: string;
@@ -60,9 +61,10 @@ export function validateProblemRegistration(value: unknown): FieldError[] {
       add(field, body[field], `${label}을 입력해주세요.`);
     }
   }
+  const pytest = body.judgeMode === "PYTEST";
   for (const [field, label, min, max] of [
-    ["timeLimitMs", "시간 제한(ms)", 100, 10000],
-    ["memoryLimitMb", "메모리 제한(MB)", 32, 512],
+    ["timeLimitMs", "시간 제한(ms)", pytest ? PYTEST_MINIMUM_LIMITS.timeLimitMs : 100, 10000],
+    ["memoryLimitMb", "메모리 제한(MB)", pytest ? PYTEST_MINIMUM_LIMITS.memoryLimitMb : 32, 512],
   ] as const) {
     const limit = body[field];
     if (typeof limit !== "number" || !Number.isInteger(limit) || limit < min || limit > max) {

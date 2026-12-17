@@ -37,6 +37,7 @@ import { fetchMyCourses, type Course } from "../../api/professorCoursesApi";
 import { fetchCourseAssignments, type CourseAssignment } from "../../api/professorCourseAssignmentsApi";
 import {
   PYTEST_FILE_LIMIT_BYTES,
+  PYTEST_MINIMUM_LIMITS,
   registerProfessorProblem,
   validateProblemRegistration,
   type RegisterProblemBody,
@@ -163,6 +164,7 @@ function ProblemEditorForm({
   const [saved, setSaved] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const registering = !editingAssignment && !problemKey;
+  const registeringPytest = registering && judgeMode === "PYTEST";
   const [courses, setCourses] = useState<Course[]>([]);
   const [targetCourse, setTargetCourse] = useState(linkedCourseId ?? "");
   const [targetAssignment, setTargetAssignment] = useState(assignmentId ?? "");
@@ -628,18 +630,20 @@ function ProblemEditorForm({
                 <FormField
                   label="시간 제한 (초)"
                   type="number"
-                  min={registering ? "0.1" : "1"}
+                  min={registeringPytest ? PYTEST_MINIMUM_LIMITS.timeLimitMs / 1000 : registering ? 0.1 : 1}
                   max={registering ? "10" : undefined}
                   step={registering ? "0.001" : undefined}
                   value={timeLimit}
+                  help={registeringPytest ? `최소 ${PYTEST_MINIMUM_LIMITS.timeLimitMs / 1000}초` : undefined}
                   onChange={(e) => setTimeLimit(e.target.value)}
                 />
                 <FormField
                   label="메모리 제한 (MB)"
                   type="number"
-                  min={registering ? "32" : "16"}
+                  min={registeringPytest ? PYTEST_MINIMUM_LIMITS.memoryLimitMb : registering ? 32 : 16}
                   max={registering ? "512" : undefined}
                   value={memoryLimit}
+                  help={registeringPytest ? `최소 ${PYTEST_MINIMUM_LIMITS.memoryLimitMb}MB` : undefined}
                   onChange={(e) => setMemoryLimit(e.target.value)}
                 />
               </div>
