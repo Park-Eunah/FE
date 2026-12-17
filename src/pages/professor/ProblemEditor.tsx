@@ -204,13 +204,25 @@ function ProblemEditorForm({
   const [description, setDescription] = useState(original?.description ?? "");
   const [inputFormat, setInputFormat] = useState(original?.inputFormat ?? "");
   const [outputFormat, setOutputFormat] = useState(original?.outputFormat ?? "");
-  const [resourceDefaults] = useState(readResourceDefaults);
-  const [timeLimit, setTimeLimit] = useState(
-    original?.timeLimit ?? String(resourceDefaults.timeSeconds),
-  );
-  const [memoryLimit, setMemoryLimit] = useState(
-    original?.memoryLimit ?? String(resourceDefaults.memoryMb),
-  );
+  const [judgeMode, setJudgeMode] = useState<ProblemJudgeMode>(original?.judgeMode ?? "STDIO");
+  const [resourceLimits, setResourceLimits] = useState(() => {
+    const defaults = readResourceDefaults();
+    const limits = {
+      STDIO: { timeLimit: String(defaults.timeSeconds), memoryLimit: String(defaults.memoryMb) },
+      PYTEST: {
+        timeLimit: String(PYTEST_MINIMUM_LIMITS.timeLimitMs / 1000),
+        memoryLimit: String(PYTEST_MINIMUM_LIMITS.memoryLimitMb),
+      },
+    };
+    if (original) {
+      limits[original.judgeMode ?? "STDIO"] = {
+        timeLimit: original.timeLimit,
+        memoryLimit: original.memoryLimit,
+      };
+    }
+    return limits;
+  });
+  const { timeLimit, memoryLimit } = resourceLimits[judgeMode];
   const [resubmission, setResubmission] = useState(original?.resubmission ?? true);
   const [trackLeave, setTrackLeave] = useState(original?.trackLeave ?? false);
   const [inspectionPolicy, setInspectionPolicy] = useState<InspectionPolicy>(
@@ -222,7 +234,6 @@ function ProblemEditorForm({
     },
   );
   const [step, setStep] = useState(editStep);
-  const [judgeMode, setJudgeMode] = useState<ProblemJudgeMode>(original?.judgeMode ?? "STDIO");
   const [publicTestCode, setPublicTestCode] = useState(original?.publicTestCode ?? "");
   const [hiddenTestCode, setHiddenTestCode] = useState(original?.hiddenTestCode ?? "");
   const [testCases, setTestCases] = useState<TestCase[]>(original?.testCases ?? []);
@@ -703,7 +714,13 @@ function ProblemEditorForm({
                   step={registering ? "0.001" : undefined}
                   value={timeLimit}
                   help={registeringPytest ? `최소 ${PYTEST_MINIMUM_LIMITS.timeLimitMs / 1000}초` : undefined}
-                  onChange={(e) => setTimeLimit(e.target.value)}
+                  onChange={(e) => {
+                    const value = e.currentTarget.value;
+                    setResourceLimits((limits) => ({
+                      ...limits,
+                      [judgeMode]: { ...limits[judgeMode], timeLimit: value },
+                    }));
+                  }}
                 />
                 <FormField
                   label="메모리 제한 (MB)"
@@ -712,7 +729,13 @@ function ProblemEditorForm({
                   max={registering ? "512" : undefined}
                   value={memoryLimit}
                   help={registeringPytest ? `최소 ${PYTEST_MINIMUM_LIMITS.memoryLimitMb}MB` : undefined}
-                  onChange={(e) => setMemoryLimit(e.target.value)}
+                  onChange={(e) => {
+                    const value = e.currentTarget.value;
+                    setResourceLimits((limits) => ({
+                      ...limits,
+                      [judgeMode]: { ...limits[judgeMode], memoryLimit: value },
+                    }));
+                  }}
                 />
               </div>
             </div>
