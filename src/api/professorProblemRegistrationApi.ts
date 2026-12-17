@@ -2,6 +2,7 @@ import { request } from "./client";
 import type { FieldError, ProblemJudgeMode } from "./types";
 
 type StdioTestcase = { input: string; expectedOutput: string; isPublic: boolean };
+export const PYTEST_FILE_LIMIT_BYTES = 64 * 1024;
 
 export type RegisterProblemBody = {
   title: string;
@@ -82,11 +83,18 @@ export function validateProblemRegistration(value: unknown): FieldError[] {
     if (testcases !== undefined && (!Array.isArray(testcases) || testcases.length !== 0)) {
       add("testcases", testcases, "pytest 문제는 입출력 테스트케이스를 보낼 수 없어요.");
     }
-    if (publicTestCode != null && typeof publicTestCode !== "string") {
-      add("publicTestCode", publicTestCode, "공개 테스트 코드를 입력해주세요.");
-    }
-    if (hiddenTestCode != null && typeof hiddenTestCode !== "string") {
-      add("hiddenTestCode", hiddenTestCode, "비공개 테스트 코드를 입력해주세요.");
+    const encoder = new TextEncoder();
+    for (const [field, label] of [
+      ["publicTestCode", "공개 테스트 코드"],
+      ["hiddenTestCode", "비공개 테스트 코드"],
+    ] as const) {
+      const code = body[field];
+      if (code == null) continue;
+      if (typeof code !== "string") {
+        add(field, code, `${label}를 입력해주세요.`);
+      } else if (encoder.encode(code).byteLength > PYTEST_FILE_LIMIT_BYTES) {
+        add(field, null, `${label}는 UTF-8 기준 64KB 이하여야 해요.`);
+      }
     }
     if (!(typeof publicTestCode === "string" && publicTestCode.trim()) &&
         !(typeof hiddenTestCode === "string" && hiddenTestCode.trim())) {

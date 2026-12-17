@@ -25,11 +25,12 @@ import { fetchJudgePackages, type JudgePackages } from "../../api/judgePackagesA
 import { fetchMyCourses, type Course } from "../../api/professorCoursesApi";
 import { fetchCourseAssignments, type CourseAssignment } from "../../api/professorCourseAssignmentsApi";
 import {
+  PYTEST_FILE_LIMIT_BYTES,
   registerProfessorProblem,
   validateProblemRegistration,
   type RegisterProblemBody,
 } from "../../api/professorProblemRegistrationApi";
-import type { ProblemJudgeMode } from "../../api/types";
+import type { FieldError, ProblemJudgeMode } from "../../api/types";
 
 const STEPS = [
   { title: "문제 입력", description: "문제와 실행 조건", icon: BookOpen },
@@ -42,8 +43,14 @@ const STEP_DESCRIPTION = [
   "문제의 재제출 여부를 설정하세요.",
 ];
 
+type PytestCodeField = "publicTestCode" | "hiddenTestCode";
+
+function isPytestCodeField(field: string) {
+  return field === "publicTestCode" || field === "hiddenTestCode";
+}
+
 function testConfigurationField(field: string) {
-  return field.startsWith("testcases") || field === "publicTestCode" || field === "hiddenTestCode";
+  return field.startsWith("testcases") || isPytestCodeField(field);
 }
 
 export function ProblemEditor() {
@@ -113,6 +120,8 @@ function ProblemEditorForm({
   const [coursesError, setCoursesError] = useState("");
   const [assignmentsError, setAssignmentsError] = useState("");
   const [registrationError, setRegistrationError] = useState("");
+  const [testCodeErrors, setTestCodeErrors] = useState<FieldError[]>([]);
+  const [readingPytestFile, setReadingPytestFile] = useState<PytestCodeField | null>(null);
   const [judgeEnvironment, setJudgeEnvironment] = useState<
     { data: JudgePackages } | { error: string }
   >();
@@ -165,8 +174,41 @@ function ProblemEditorForm({
   }, [courses, targetCourse]);
 
   const selectedAssignment = assignments.find((item) => String(item.id) === targetAssignment);
+  function updatePytestCode(field: PytestCodeField, code: string) {
+    if (field === "publicTestCode") setPublicTestCode(code);
+    else setHiddenTestCode(code);
+    setTestCodeErrors((errors) => errors.filter((error) => error.field !== field));
+  }
+
+  async function loadPytestFile(field: PytestCodeField, input: HTMLInputElement) {
+    const file = input.files?.[0];
+    if (!file || readingPytestFile) return;
+    setReadingPytestFile(field);
+    try {
+      if (!/\.py$/i.test(file.name)) throw new Error(".py 파일을 선택해 주세요.");
+      if (file.size > PYTEST_FILE_LIMIT_BYTES) throw new Error("파일은 64KB 이하여야 해요.");
+
+      const bytes = await file.arrayBuffer();
+      const code = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      updatePytestCode(field, code);
+    } catch (error) {
+      input.value = "";
+      const reason = error instanceof TypeError || error instanceof DOMException
+        ? "파일을 읽지 못했어요. UTF-8로 저장한 .py 파일을 선택해 주세요."
+        : errorMessage(error, "테스트 파일을 불러오지 못했어요.");
+      setTestCodeErrors((errors) => [
+        ...errors.filter((item) => item.field !== field),
+        { field, rejectedValue: null, reason },
+      ]);
+    } finally {
+      setReadingPytestFile(null);
+    }
+  }
+
   const prepareRegistration = () => {
+    if (readingPytestFile) return;
     setRegistrationError("");
+    setTestCodeErrors([]);
     if (!selectedAssignment) {
       setRegistrationError("문제를 등록할 과제를 선택해주세요.");
       setStep(0);
@@ -192,9 +234,15 @@ function ProblemEditorForm({
         })),
       }),
     };
-    const [error] = validateProblemRegistration(body);
+    const errors = validateProblemRegistration(body);
+    const [error] = errors;
     if (error) {
-      setRegistrationError(error.reason);
+      if (body.judgeMode === "PYTEST") {
+        setTestCodeErrors(errors.filter(({ field }) => isPytestCodeField(field)));
+      }
+      if (body.judgeMode !== "PYTEST" || !isPytestCodeField(error.field)) {
+        setRegistrationError(error.reason);
+      }
       setStep(testConfigurationField(error.field) ? 1 : 0);
       return;
     }
@@ -217,8 +265,13 @@ function ProblemEditorForm({
       navigate(`${ROUTES.professorClasses}?${params}`, { replace: true });
     } catch (error) {
       const fields = error instanceof ApiError ? error.errors : null;
+      const isInlineError = ({ field }: FieldError) =>
+        pendingRegistration.judgeMode === "PYTEST" && isPytestCodeField(field);
+      setTestCodeErrors(fields?.filter(isInlineError) ?? []);
       setRegistrationError(
-        fields?.length ? fields.map(({ reason }) => reason).join(" ") : errorMessage(error),
+        fields?.length
+          ? fields.filter((field) => !isInlineError(field)).map(({ reason }) => reason).join(" ")
+          : errorMessage(error),
       );
       if (fields?.some(({ field }) => testConfigurationField(field))) setStep(1);
       else if (fields?.some(({ field }) => field === "judgeMode")) setStep(0);
@@ -283,7 +336,7 @@ function ProblemEditorForm({
         current={step}
         label="문제 등록 단계"
         onChange={setStep}
-        disabled={submitting}
+        disabled={submitting || readingPytestFile !== null}
       />
 
       {step === 0 && (
@@ -371,6 +424,7 @@ function ProblemEditorForm({
                 onChange={(value) => {
                   setJudgeMode(value === "PYTEST" ? "PYTEST" : "STDIO");
                   setRegistrationError("");
+                  setTestCodeErrors([]);
                 }}
               />
               <div className="flex items-center justify-between gap-4 rounded-[14px] border border-border bg-th-bg px-6 py-[18px]">
@@ -450,23 +504,36 @@ function ProblemEditorForm({
         >
           <p className="m-0 mb-4 text-sm text-fg-secondary">
             학생 함수는 <code>from solution import ...</code>로 가져오세요. 클래스 테스트와{" "}
-            <code>parametrize</code>는 지원하지 않아요.
+            <code>parametrize</code>는 지원하지 않아요. 테스트 파일은 각각 UTF-8 기준 64KB까지 등록할 수 있어요.
           </p>
           <div className="grid gap-5 [&_textarea]:font-mono">
-            <FormField
-              label="공개 테스트 코드"
-              multiline
-              spellCheck={false}
-              value={publicTestCode}
-              onChange={(event) => setPublicTestCode(event.currentTarget.value)}
-            />
-            <FormField
-              label="비공개 테스트 코드"
-              multiline
-              spellCheck={false}
-              value={hiddenTestCode}
-              onChange={(event) => setHiddenTestCode(event.currentTarget.value)}
-            />
+            {([
+              ["publicTestCode", "공개", publicTestCode],
+              ["hiddenTestCode", "비공개", hiddenTestCode],
+            ] as const).map(([field, label, code]) => (
+              <div key={field} className="grid gap-3">
+                <FormField
+                  label={`${label} 테스트 코드`}
+                  multiline
+                  spellCheck={false}
+                  value={code}
+                  readOnly={readingPytestFile === field}
+                  error={testCodeErrors.find((error) => error.field === field)?.reason}
+                  onChange={(event) => updatePytestCode(field, event.currentTarget.value)}
+                />
+                <label className="grid justify-items-start gap-1.5 text-sm font-medium text-fg-secondary">
+                  {label} 테스트 파일 (.py)
+                  <input
+                    type="file"
+                    accept=".py"
+                    disabled={readingPytestFile !== null}
+                    className="max-w-full text-sm file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-border file:bg-surface file:px-3 file:py-2 file:font-semibold file:text-fg disabled:opacity-60"
+                    onChange={(event) => void loadPytestFile(field, event.currentTarget)}
+                  />
+                </label>
+                {readingPytestFile === field && <p role="status" className="m-0 text-sm">파일을 불러오는 중이에요.</p>}
+              </div>
+            ))}
           </div>
         </Card>
       )}
@@ -560,13 +627,13 @@ function ProblemEditorForm({
 
       <div className="flex justify-end gap-3">
         {step > 0 && (
-          <Button variant="secondary" disabled={submitting} onClick={() => setStep(step - 1)}>
+          <Button variant="secondary" disabled={submitting || readingPytestFile !== null} onClick={() => setStep(step - 1)}>
             이전
           </Button>
         )}
         {step < STEPS.length - 1 && (
           <Button
-            disabled={submitting}
+            disabled={submitting || readingPytestFile !== null}
             onClick={nextStep}
           >
             다음
