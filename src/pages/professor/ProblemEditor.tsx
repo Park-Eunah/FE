@@ -198,7 +198,7 @@ function ProblemEditorForm({
   const linkedCourseId = original ? original.classId : courseId;
   const returnPath =
     !editingAssignment && linkedCourseId
-      ? `${ROUTES.professorClasses}?course=${encodeURIComponent(linkedCourseId)}&tab=assignments`
+      ? `${ROUTES.professorClasses}?course=${encodeURIComponent(linkedCourseId)}`
       : ROUTES.professorProblems;
   const [title, setTitle] = useState(original?.title ?? "");
   const [description, setDescription] = useState(original?.description ?? "");
